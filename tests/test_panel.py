@@ -100,6 +100,16 @@ class PanelTests(unittest.TestCase):
         self.window.clear_exit_button.emit("clicked")
         self.assertEqual(self.executor.submit.call_count, 2)
 
+    def test_bad_waybar_signal_is_reported_before_the_action(self) -> None:
+        with patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "abc"}):
+            self.window._run_action(backend.clear_exit_node)
+
+        self.executor.submit.assert_not_called()
+        self.assert_controls_enabled()
+        self.assertEqual(
+            self.window.error.get_text(), "WAYTAIL_WAYBAR_SIGNAL must be an integer"
+        )
+
     @patch("waytail.panel.refresh_waybar")
     def test_failed_refresh_after_action_restores_controls(self, _refresh) -> None:
         self.window._run_action(backend.clear_exit_node)

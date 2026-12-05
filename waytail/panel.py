@@ -31,6 +31,7 @@ from .backend import (
     refresh_waybar,
     relative_time,
     set_exit_node,
+    waybar_signal,
 )
 
 
@@ -445,6 +446,12 @@ class WaytailWindow(Gtk.ApplicationWindow):
 
     def _run_action(self, operation: Callable[..., None], *args: str) -> None:
         if self.pending or self.refreshing:
+            return
+        try:
+            # Reject a bad signal offset before changing anything.
+            waybar_signal()
+        except WaytailError as error:
+            self._show_error(str(error))
             return
         self.pending = True
         self._update_controls()

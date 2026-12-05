@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -91,6 +92,22 @@ class CliTests(unittest.TestCase):
     def test_failed_connection_does_not_refresh_waybar(self, _connect, refresh) -> None:
         with redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(["connect"]), 1)
+        refresh.assert_not_called()
+
+    @patch("waytail.cli.refresh_waybar")
+    @patch("waytail.cli.clear_exit_node")
+    def test_bad_waybar_signal_is_reported_before_the_action(self, clear, refresh) -> None:
+        error = io.StringIO()
+
+        with (
+            patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "abc"}),
+            redirect_stderr(error),
+        ):
+            result = cli.main(["clear-exit"])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(error.getvalue(), "WAYTAIL_WAYBAR_SIGNAL must be an integer\n")
+        clear.assert_not_called()
         refresh.assert_not_called()
 
     @patch("waytail.cli.waybar_payload", return_value={"text": "", "class": ["connected"]})

@@ -445,7 +445,7 @@ class WaybarSignalTests(unittest.TestCase):
                 patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": str(value)}),
                 self.assertRaisesRegex(backend.WaytailError, "must be between"),
             ):
-                backend._waybar_signal()
+                backend.waybar_signal()
 
     @patch("waytail.backend.os.kill", side_effect=[ProcessLookupError(), None])
     @patch("waytail.backend._waybar_pids", return_value=(101, 102))
@@ -456,14 +456,14 @@ class WaybarSignalTests(unittest.TestCase):
 
     def test_signal_uses_configured_realtime_offset(self) -> None:
         with patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "5"}):
-            self.assertEqual(backend._waybar_signal(), int(signal.SIGRTMIN) + 5)
+            self.assertEqual(backend.waybar_signal(), int(signal.SIGRTMIN) + 5)
 
     def test_signal_rejects_invalid_offset(self) -> None:
         with (
             patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "invalid"}),
             self.assertRaises(backend.WaytailError),
         ):
-            backend._waybar_signal()
+            backend.waybar_signal()
 
     def test_process_discovery_only_returns_current_users_waybar(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

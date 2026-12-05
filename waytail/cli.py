@@ -15,6 +15,7 @@ from .backend import (
     refresh_waybar,
     set_exit_node,
     waybar_payload,
+    waybar_signal,
 )
 
 
@@ -51,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "status":
             print(json.dumps(asdict(load_status()), indent=2, ensure_ascii=False))
             return 0
-        elif args.command == "connect":
+        # Reject a bad signal offset before changing anything.
+        waybar_signal()
+        if args.command == "connect":
             connect()
         elif args.command == "disconnect":
             disconnect()

@@ -372,7 +372,7 @@ def clear_exit_node() -> None:
     run_tailscale("set", "--exit-node=", timeout=60)
 
 
-def _waybar_signal() -> int:
+def waybar_signal() -> int:
     raw_offset = os.environ.get("WAYTAIL_WAYBAR_SIGNAL", "8")
     try:
         offset = int(raw_offset)
@@ -406,7 +406,7 @@ def _waybar_pids(proc_root: Path = Path("/proc")) -> tuple[int, ...]:
 
 
 def refresh_waybar() -> int:
-    signal_number = _waybar_signal()
+    signal_number = waybar_signal()
     signalled = 0
     for pid in _waybar_pids():
         try:

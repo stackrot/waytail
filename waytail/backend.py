@@ -154,6 +154,19 @@ def relative_time(value: str) -> str:
     return f"{seconds // 86400}d ago"
 
 
+def connection_summary(device: Device) -> str:
+    if not device.online:
+        return relative_time(device.last_seen)
+    if device.cur_addr:
+        return f"Direct · {device.cur_addr}"
+    if device.peer_relay:
+        return f"Peer relay · {device.peer_relay}"
+    if device.relay:
+        return f"DERP relay · {device.relay}"
+    handshake = relative_time(device.last_handshake)
+    return "Idle" if handshake in ("—", "never") else f"Idle · {handshake}"
+
+
 def run_tailscale(*args: str, timeout: int = 30) -> str:
     try:
         result = subprocess.run(

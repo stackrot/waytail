@@ -6,6 +6,7 @@ import signal
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -97,6 +98,12 @@ def status_data() -> dict[str, object]:
             },
         },
     }
+
+
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 8, 2, 18, 0, 0, tzinfo=tz)
 
 
 class StatusTests(unittest.TestCase):
@@ -365,11 +372,6 @@ class StatusTests(unittest.TestCase):
         )
 
     def test_relative_time_reports_the_largest_whole_unit(self) -> None:
-        class Clock(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return cls(2026, 8, 2, 18, 0, 0, tzinfo=tz)
-
         with patch("waytail.backend.datetime", Clock):
             for stamp, expected in (
                 ("2026-08-02T17:59:30Z", "30s ago"),
@@ -385,6 +387,24 @@ class StatusTests(unittest.TestCase):
             ):
                 with self.subTest(stamp=stamp):
                     self.assertEqual(backend.relative_time(stamp), expected)
+
+    @patch("waytail.backend.run_tailscale")
+    def test_connection_summary_names_the_path_to_a_device(self, run) -> None:
+        run.return_value = json.dumps(status_data())
+        device = backend.load_status().devices[0]
+        relayed = replace(device, cur_addr="")
+        idle = replace(relayed, relay="")
+        for changed, expected in (
+            (device, "Direct · 192.0.2.2:41641"),
+            (replace(relayed, peer_relay="198.51.100.7:443"), "Peer relay · 198.51.100.7:443"),
+            (relayed, "DERP relay · lhr"),
+            (replace(idle, last_handshake="2026-08-02T17:55:00Z"), "Idle · 5m ago"),
+            (replace(idle, last_handshake="0001-01-01T00:00:00Z"), "Idle"),
+            (replace(idle, last_handshake=""), "Idle"),
+            (replace(device, online=False, last_seen="2026-07-31T18:00:00Z"), "2d ago"),
+        ):
+            with self.subTest(expected=expected), patch("waytail.backend.datetime", Clock):
+                self.assertEqual(backend.connection_summary(changed), expected)
 
     def test_relative_time_accepts_naive_timestamps(self) -> None:
         self.assertNotEqual(backend.relative_time("2026-08-02T18:00:00"), "—")

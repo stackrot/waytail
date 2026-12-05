@@ -24,12 +24,12 @@ from .backend import (
     WaytailError,
     clear_exit_node,
     connect,
+    connection_summary,
     disconnect,
     flag,
     format_bytes,
     load_status,
     refresh_waybar,
-    relative_time,
     set_exit_node,
     waybar_signal,
 )
@@ -370,22 +370,11 @@ class WaytailWindow(Gtk.ApplicationWindow):
         details.set_margin_start(28)
         details.set_margin_top(8)
         details.set_margin_bottom(8)
-        if not device.online:
-            connection = relative_time(device.last_seen)
-        elif device.cur_addr:
-            connection = f"Direct · {device.cur_addr}"
-        elif device.peer_relay:
-            connection = f"Peer relay · {device.peer_relay}"
-        elif device.relay:
-            connection = f"DERP relay · {device.relay}"
-        else:
-            handshake = relative_time(device.last_handshake)
-            connection = "Idle" if handshake in ("—", "never") else f"Idle · {handshake}"
         values = (
             ("OS", device.os or "—"),
             ("DNS", device.dns or "—"),
             ("Addresses", "\n".join(device.ips) or "—"),
-            ("Connection" if device.online else "Last seen", connection),
+            ("Connection" if device.online else "Last seen", connection_summary(device)),
             ("Traffic", f"↓ {format_bytes(device.rx)}   ↑ {format_bytes(device.tx)}"),
         )
         for index, (name_text, value_text) in enumerate(values):

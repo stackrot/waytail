@@ -192,6 +192,18 @@ class PanelTests(unittest.TestCase):
 
         self.assertEqual([button.get_sensitive() for button in buttons], [False, True, True])
 
+    def test_device_details_show_the_connection_path(self) -> None:
+        devices = self.window.status.devices
+        offline = len(devices) - 1
+        for index, label, value in (
+            (0, "Connection", "Direct · 192.0.2.2:41641"),
+            (offline, "Last seen", "—"),
+        ):
+            with self.subTest(device=devices[index].hostname):
+                details = self.window.devices_list.get_row_at_index(index).get_child().get_child()
+                self.assertEqual(details.get_child_at(0, 3).get_text(), label)
+                self.assertEqual(details.get_child_at(1, 3).get_text(), value)
+
     def test_copy_button_puts_the_device_address_on_the_clipboard(self) -> None:
         device = self.window.status.devices[0]
         details = self.window.devices_list.get_row_at_index(0).get_child().get_child()

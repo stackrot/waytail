@@ -6,6 +6,7 @@ import traceback
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 # Must stay ahead of the GTK import: see _layer_shell.
 from . import _layer_shell as _layer_shell
@@ -58,6 +59,20 @@ def _clear(box: Gtk.ListBox) -> None:
         row = box.get_row_at_index(0)
 
 
+def _rows(box: Gtk.ListBox) -> list[Gtk.ListBoxRow]:
+    rows = []
+    row = box.get_row_at_index(0)
+    while row is not None:
+        rows.append(row)
+        row = box.get_row_at_index(len(rows))
+    return rows
+
+
+def _set_status_dot(dot: Gtk.Box, online: bool) -> None:
+    dot.remove_css_class("offline" if online else "online")
+    dot.add_css_class("online" if online else "offline")
+
+
 def _os_icon(os_name: str) -> str:
     return {
         "android": "phone-symbolic",
@@ -76,20 +91,152 @@ def _apply(operation: Callable[..., None], *args: str) -> None:
     refresh_waybar()
 
 
+def _device_key(device: Device) -> str:
+    return device.id or device.ip or device.dns
+
+
+def _device_details(device: Device) -> tuple[tuple[str, str], ...]:
+    return (
+        ("OS", device.os or "—"),
+        ("DNS", device.dns or "—"),
+        ("Addresses", "\n".join(device.ips) or "—"),
+        ("Connection" if device.online else "Last seen", connection_summary(device)),
+        ("Traffic", f"↓ {format_bytes(device.rx)}   ↑ {format_bytes(device.tx)}"),
+    )
+
+
+# Rows are updated in place while their list keeps the same entries in the
+# same order, so a refresh leaves keyboard focus and text selection alone.
 class _DeviceRow(Gtk.ListBoxRow):
-    def __init__(self, device: Device, expander: Gtk.Expander) -> None:
+    def __init__(self, device: Device, copy: Callable[[str], None]) -> None:
         super().__init__()
-        self.device_id = device.id or device.ip or device.dns
-        self.expander = expander
+        self.device = device
         self.add_css_class("device-row")
-        self.set_child(expander)
+        self.expander = Gtk.Expander()
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.dot = Gtk.Box()
+        self.dot.add_css_class("status-dot")
+        header.append(self.dot)
+        self.icon = Gtk.Image()
+        header.append(self.icon)
+        self.hostname = _label("", "device-name")
+        self.hostname.set_hexpand(True)
+        header.append(self.hostname)
+        self.ip = _label("", "subtle")
+        header.append(self.ip)
+        self.expander.set_label_widget(header)
+
+        details = Gtk.Grid(column_spacing=12, row_spacing=5)
+        details.set_margin_start(28)
+        details.set_margin_top(8)
+        details.set_margin_bottom(8)
+        self.keys: list[Gtk.Label] = []
+        self.values: list[Gtk.Label] = []
+        for index in range(len(_device_details(device))):
+            key = _label("", "detail-key")
+            value = _label("", "detail-value", True)
+            value.set_selectable(True)
+            details.attach(key, 0, index, 1, 1)
+            details.attach(value, 1, index, 1, 1)
+            self.keys.append(key)
+            self.values.append(value)
+
+        self.copy_button = Gtk.Button(label="Copy IP")
+        self.copy_button.set_halign(Gtk.Align.START)
+        self.copy_button.connect("clicked", lambda _button: copy(self.device.ip))
+        details.attach(self.copy_button, 1, len(self.values), 1, 1)
+        self.expander.set_child(details)
+        self.set_child(self.expander)
+        self.update(device)
+
+    @property
+    def key(self) -> str:
+        return _device_key(self.device)
+
+    def update(self, device: Device) -> None:
+        self.device = device
+        _set_status_dot(self.dot, device.online)
+        self.icon.set_from_icon_name(_os_icon(device.os))
+        self.hostname.set_text(device.hostname)
+        self.ip.set_text(device.ip)
+        details = zip(self.keys, self.values, _device_details(device), strict=True)
+        for key, value, (key_text, value_text) in details:
+            key.set_text(key_text)
+            value.set_text(value_text)
+        self.copy_button.set_sensitive(bool(device.ip))
 
 
 class _ExitRow(Gtk.ListBoxRow):
-    def __init__(self, exit_node: ExitNode) -> None:
+    def __init__(self, exit_node: ExitNode, select: Callable[[ExitNode], None]) -> None:
         super().__init__()
-        self.country = exit_node.country
-        self.search = f"{exit_node.country} {exit_node.city} {exit_node.hostname}".casefold()
+        self.exit_node = exit_node
+        self.button = Gtk.Button()
+        self.button.add_css_class("exit-row")
+        line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.flag = _label("", "flag")
+        line.append(self.flag)
+        self.city = _label("", "exit-name")
+        self.city.set_hexpand(True)
+        line.append(self.city)
+        self.count = _label("", "subtle")
+        line.append(self.count)
+        self.dot = Gtk.Box()
+        self.dot.add_css_class("status-dot")
+        line.append(self.dot)
+        self.check = Gtk.Image.new_from_icon_name("object-select-symbolic")
+        line.append(self.check)
+        self.button.set_child(line)
+        self.button.connect("clicked", lambda _button: select(self.exit_node))
+        self.set_child(self.button)
+        self.update(exit_node)
+
+    @property
+    def key(self) -> str:
+        return self.exit_node.key
+
+    @property
+    def country(self) -> str:
+        return self.exit_node.country
+
+    @property
+    def search(self) -> str:
+        node = self.exit_node
+        return f"{node.country} {node.city} {node.hostname}".casefold()
+
+    def update(self, exit_node: ExitNode) -> None:
+        self.exit_node = exit_node
+        self.button.set_sensitive(exit_node.online or exit_node.active)
+        if exit_node.active:
+            self.button.add_css_class("active")
+        else:
+            self.button.remove_css_class("active")
+        country_flag = flag(exit_node.country_code)
+        self.flag.set_text(country_flag)
+        self.flag.set_visible(bool(country_flag))
+        self.city.set_text(exit_node.city or exit_node.hostname)
+        self.count.set_text(f"{exit_node.count} servers")
+        self.count.set_visible(exit_node.count > 1)
+        _set_status_dot(self.dot, exit_node.online)
+        self.check.set_visible(exit_node.active)
+
+
+def _update_rows(
+    box: Gtk.ListBox,
+    row_type: type[_DeviceRow | _ExitRow],
+    items: tuple[Any, ...],
+    key: Callable[[Any], str],
+) -> bool:
+    # Updates the rows in place if they show the same entries in the same order.
+    rows = _rows(box)
+    if not items or len(rows) != len(items):
+        return False
+    for row, item in zip(rows, items, strict=True):
+        if not isinstance(row, row_type) or row.key != key(item):
+            return False
+    for row, item in zip(rows, items, strict=True):
+        row.update(item)
+    return True
 
 
 class WaytailWindow(Gtk.ApplicationWindow):
@@ -98,6 +245,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.executor = executor
         self.status: TailnetStatus | None = None
         self.busy = False
+        self.held_focus: Gtk.Widget | None = None
         self.search_text = ""
         self.height_limit = MAX_PANEL_HEIGHT
         self.set_title("Waytail")
@@ -307,14 +455,12 @@ class WaytailWindow(Gtk.ApplicationWindow):
         # executor stops taking work once it shuts down.
         if self.busy or self.get_application() is None:
             return
-        self.busy = True
-        self._update_controls()
+        self._set_busy(True)
         future = self.executor.submit(load_status)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_refresh, task))
 
     def _finish_refresh(self, future: Future[TailnetStatus]) -> bool:
-        self.busy = False
-        self._update_controls()
+        self._set_busy(False)
         try:
             self.status = future.result()
         except Exception as error:
@@ -358,12 +504,13 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self._resize_lists()
 
     def _render_devices(self, devices: tuple[Device, ...]) -> None:
-        expanded = set()
-        row = self.devices_list.get_row_at_index(0)
-        while row is not None:
-            if isinstance(row, _DeviceRow) and row.device_id and row.expander.get_expanded():
-                expanded.add(row.device_id)
-            row = row.get_next_sibling()
+        if _update_rows(self.devices_list, _DeviceRow, devices, _device_key):
+            return
+        expanded = {
+            row.key
+            for row in _rows(self.devices_list)
+            if isinstance(row, _DeviceRow) and row.key and row.expander.get_expanded()
+        }
         _clear(self.devices_list)
         if not devices:
             row = Gtk.ListBoxRow()
@@ -371,83 +518,19 @@ class WaytailWindow(Gtk.ApplicationWindow):
             self.devices_list.append(row)
             return
         for device in devices:
-            row = self._device_row(device)
-            row.expander.set_expanded(row.device_id in expanded)
+            row = _DeviceRow(device, self._copy)
+            row.expander.set_expanded(row.key in expanded)
             self.devices_list.append(row)
 
-    def _device_row(self, device: Device) -> _DeviceRow:
-        expander = Gtk.Expander()
-
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        dot = Gtk.Box()
-        dot.add_css_class("status-dot")
-        dot.add_css_class("online" if device.online else "offline")
-        header.append(dot)
-        header.append(Gtk.Image.new_from_icon_name(_os_icon(device.os)))
-        name = _label(device.hostname, "device-name")
-        name.set_hexpand(True)
-        header.append(name)
-        ip = _label(device.ip, "subtle")
-        header.append(ip)
-        expander.set_label_widget(header)
-
-        details = Gtk.Grid(column_spacing=12, row_spacing=5)
-        details.set_margin_start(28)
-        details.set_margin_top(8)
-        details.set_margin_bottom(8)
-        values = (
-            ("OS", device.os or "—"),
-            ("DNS", device.dns or "—"),
-            ("Addresses", "\n".join(device.ips) or "—"),
-            ("Connection" if device.online else "Last seen", connection_summary(device)),
-            ("Traffic", f"↓ {format_bytes(device.rx)}   ↑ {format_bytes(device.tx)}"),
-        )
-        for index, (name_text, value_text) in enumerate(values):
-            details.attach(_label(name_text, "detail-key"), 0, index, 1, 1)
-            value = _label(value_text, "detail-value", True)
-            value.set_selectable(True)
-            details.attach(value, 1, index, 1, 1)
-
-        copy_button = Gtk.Button(label="Copy IP")
-        copy_button.set_halign(Gtk.Align.START)
-        copy_button.set_sensitive(bool(device.ip))
-        copy_button.connect("clicked", lambda _button: self._copy(device.ip))
-        details.attach(copy_button, 1, len(values), 1, 1)
-        expander.set_child(details)
-        return _DeviceRow(device, expander)
-
     def _render_exits(self, exits: tuple[ExitNode, ...]) -> None:
-        _clear(self.exits_list)
-        for exit_node in exits:
-            row = _ExitRow(exit_node)
-            button = Gtk.Button()
-            button.add_css_class("exit-row")
-            button.set_sensitive(exit_node.online or exit_node.active)
-            if exit_node.active:
-                button.add_css_class("active")
-            line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            country_flag = flag(exit_node.country_code)
-            if country_flag:
-                line.append(_label(country_flag, "flag"))
-            city = _label(exit_node.city or exit_node.hostname, "exit-name")
-            city.set_hexpand(True)
-            line.append(city)
-            if exit_node.count > 1:
-                line.append(_label(f"{exit_node.count} servers", "subtle"))
-            dot = Gtk.Box()
-            dot.add_css_class("status-dot")
-            dot.add_css_class("online" if exit_node.online else "offline")
-            line.append(dot)
-            if exit_node.active:
-                line.append(Gtk.Image.new_from_icon_name("object-select-symbolic"))
-            button.set_child(line)
-            button.connect("clicked", self._select_exit, exit_node)
-            row.set_child(button)
-            self.exits_list.append(row)
+        if not _update_rows(self.exits_list, _ExitRow, exits, lambda node: node.key):
+            _clear(self.exits_list)
+            for exit_node in exits:
+                self.exits_list.append(_ExitRow(exit_node, self._select_exit))
         self.exits_list.invalidate_filter()
         self.exits_list.invalidate_headers()
 
-    def _select_exit(self, _button: Gtk.Button, exit_node: ExitNode) -> None:
+    def _select_exit(self, exit_node: ExitNode) -> None:
         if exit_node.active:
             self._run_action(clear_exit_node)
         else:
@@ -462,14 +545,12 @@ class WaytailWindow(Gtk.ApplicationWindow):
         except WaytailError as error:
             self._show_error(str(error))
             return
-        self.busy = True
-        self._update_controls()
+        self._set_busy(True)
         future = self.executor.submit(_apply, operation, *args)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_action, task))
 
     def _finish_action(self, future: Future[None]) -> bool:
-        self.busy = False
-        self._update_controls()
+        self._set_busy(False)
         try:
             future.result()
         except Exception as error:
@@ -477,6 +558,19 @@ class WaytailWindow(Gtk.ApplicationWindow):
             return GLib.SOURCE_REMOVE
         self.refresh()
         return GLib.SOURCE_REMOVE
+
+    def _set_busy(self, busy: bool) -> None:
+        # Controls go insensitive while busy, which takes the keyboard focus
+        # from any of them that held it. It goes back once they're usable.
+        if busy:
+            self.held_focus = self.get_focus()
+        self.busy = busy
+        self._update_controls()
+        if busy:
+            return
+        focus, self.held_focus = self.held_focus, None
+        if focus is not None and self.get_focus() is None and focus.get_root() is self:
+            focus.grab_focus()
 
     def _update_controls(self) -> None:
         if self.busy:

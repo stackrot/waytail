@@ -339,6 +339,67 @@ class PanelTests(unittest.TestCase):
         self.assertTrue(last.get_expanded())
         self.assertIn("8.0 KiB", last.get_child().get_child_at(1, 4).get_text())
 
+    def finish_refresh(self, status: backend.TailnetStatus) -> None:
+        self.window.refresh()
+        self.task.set_result(status)
+        self.window._finish_refresh(self.task)
+
+    def test_refresh_keeps_keyboard_focus_on_an_exit_row(self) -> None:
+        index = next(i for i, node in enumerate(self.window.status.exit_nodes) if node.online)
+        button = self.window.exits_list.get_row_at_index(index).get_child()
+        button.grab_focus()
+
+        self.finish_refresh(self.window.status)
+
+        self.assertIs(self.window.exits_list.get_row_at_index(index).get_child(), button)
+        self.assertIs(self.window.get_focus(), button)
+
+    def test_refresh_keeps_focus_on_the_refresh_button(self) -> None:
+        self.window.refresh_button.grab_focus()
+
+        self.finish_refresh(self.window.status)
+
+        self.assertIs(self.window.get_focus(), self.window.refresh_button)
+
+    def test_refresh_keeps_a_text_selection_in_device_details(self) -> None:
+        devices = self.window.status.devices
+        row = self.window.devices_list.get_row_at_index(0)
+        row.get_child().set_expanded(True)
+        details = row.get_child().get_child()
+        addresses = details.get_child_at(1, 2)
+        addresses.grab_focus()
+        addresses.select_region(0, 5)
+        updated = replace(devices[0], rx=8192)
+
+        self.finish_refresh(replace(self.window.status, devices=(updated, *devices[1:])))
+
+        self.assertIs(self.window.devices_list.get_row_at_index(0), row)
+        self.assertEqual(tuple(addresses.get_selection_bounds()), (True, 0, 5))
+        self.assertIn("8.0 KiB", details.get_child_at(1, 4).get_text())
+
+    def test_rows_updated_in_place_follow_the_new_status(self) -> None:
+        devices = self.window.status.devices
+        exits = self.window.status.exit_nodes
+        index = next(i for i, node in enumerate(exits) if node.online and not node.active)
+        offline = replace(devices[0], online=False, ip="")
+        unavailable = replace(exits[index], online=False)
+        status = replace(
+            self.window.status,
+            devices=(offline, *devices[1:]),
+            exit_nodes=(*exits[:index], unavailable, *exits[index + 1 :]),
+        )
+
+        self.finish_refresh(status)
+
+        details = self.window.devices_list.get_row_at_index(0).get_child().get_child()
+        self.assertEqual(details.get_child_at(0, 3).get_text(), "Last seen")
+        self.assertFalse(details.get_child_at(1, 5).get_sensitive())
+        button = self.window.exits_list.get_row_at_index(index).get_child()
+        self.assertFalse(button.get_sensitive())
+        with patch.object(self.window, "_run_action") as action:
+            self.window.exits_list.get_row_at_index(index).get_child().emit("clicked")
+        action.assert_called_once_with(panel.set_exit_node, unavailable.ip)
+
     def test_expansion_is_forgotten_when_device_disappears(self) -> None:
         status = self.window.status
         self.window.devices_list.get_row_at_index(0).get_child().set_expanded(True)

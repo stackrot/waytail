@@ -27,6 +27,36 @@ class CliTests(unittest.TestCase):
         self.assertEqual(status["self_node"]["hostname"], "desktop")
         self.assertEqual(status["active_exit_node"]["ip"], "100.64.0.4")
 
+    @patch("waytail.backend.run_tailscale")
+    def test_status_json_keeps_its_field_names(self, run) -> None:
+        run.return_value = json.dumps(status_data())
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            cli.main(["status"])
+
+        status = json.loads(output.getvalue())
+        exit_fields = {
+            "key", "country", "country_code", "city", "hostname",
+            "ip", "online", "count", "priority", "active",
+        }
+        self.assertEqual(
+            set(status),
+            {"backend_state", "self_node", "devices", "exit_nodes", "active_exit_node"},
+        )
+        self.assertEqual(
+            set(status["self_node"]), {"hostname", "ip", "ips", "os", "online", "dns"}
+        )
+        self.assertEqual(
+            set(status["devices"][0]),
+            {
+                "id", "hostname", "dns", "ip", "ips", "os", "online", "cur_addr",
+                "relay", "peer_relay", "rx", "tx", "last_handshake", "last_seen",
+            },
+        )
+        self.assertEqual(set(status["exit_nodes"][0]), exit_fields)
+        self.assertEqual(set(status["active_exit_node"]), exit_fields)
+
     @patch("waytail.cli.refresh_waybar")
     def test_commands_dispatch_actions_before_refreshing(self, refresh) -> None:
         for argv, name, expected in (

@@ -252,6 +252,27 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(payload["class"], ["disconnected"])
         self.assertIn("Stopped", payload["tooltip"])
 
+    @patch("waytail.backend.run_tailscale")
+    def test_waybar_payload_keeps_its_keys_and_alt_states(self, run) -> None:
+        direct = status_data()
+        direct["Peer"]["london-a"]["ExitNode"] = False
+        stopped = status_data()
+        stopped["BackendState"] = "Stopped"
+        for data, alt in (
+            (status_data(), "exit-node"),
+            (direct, "connected"),
+            (stopped, "disconnected"),
+            (None, "error"),
+        ):
+            with self.subTest(alt=alt):
+                run.side_effect = None if data else backend.WaytailError("failed")
+                run.return_value = json.dumps(data)
+
+                payload = backend.waybar_payload()
+
+                self.assertEqual(set(payload), {"text", "tooltip", "class", "alt"})
+                self.assertEqual(payload["alt"], alt)
+
     def test_format_bytes_uses_binary_units(self) -> None:
         for value, expected in (
             (0, "0 B"),

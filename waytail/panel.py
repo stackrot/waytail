@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import traceback
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -309,7 +310,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         try:
             self.status = future.result()
         except Exception as error:
-            self._show_error(str(error))
+            self._show_failure(error)
             return GLib.SOURCE_REMOVE
         self._show_error("")
         self._render()
@@ -464,7 +465,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         try:
             future.result()
         except Exception as error:
-            self._show_error(str(error))
+            self._show_failure(error)
             return GLib.SOURCE_REMOVE
         try:
             refresh_waybar()
@@ -510,6 +511,13 @@ class WaytailWindow(Gtk.ApplicationWindow):
             return
         header = _label(row.country, "country")
         row.set_header(header)
+
+    def _show_failure(self, error: Exception) -> None:
+        # Only WaytailError is an expected failure. Anything else is a bug,
+        # and the banner alone would not say where it came from.
+        if not isinstance(error, WaytailError):
+            traceback.print_exception(error)
+        self._show_error(str(error))
 
     def _show_error(self, message: str) -> None:
         self.error.set_text(message)

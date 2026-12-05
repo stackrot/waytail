@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import unittest
 from concurrent.futures import Future
+from contextlib import redirect_stderr
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -217,6 +219,29 @@ class PanelTests(unittest.TestCase):
 
         self.assert_controls_enabled()
         self.assertEqual(self.window.error.get_text(), "Daemon unavailable")
+
+    def test_only_unexpected_failures_print_a_traceback(self) -> None:
+        for error, logged in (
+            (backend.WaytailError("Access denied"), ""),
+            (KeyError("Peer"), "KeyError: 'Peer'"),
+        ):
+            for start, finish in (
+                (self.window.refresh, self.window._finish_refresh),
+                (lambda: self.window._run_action(backend.disconnect), self.window._finish_action),
+            ):
+                with self.subTest(error=error, finish=finish.__name__):
+                    task = Future()
+                    self.executor.submit.return_value = task
+                    start()
+                    task.set_exception(error)
+                    stderr = io.StringIO()
+
+                    with redirect_stderr(stderr):
+                        finish(task)
+
+                    self.assertEqual(self.window.error.get_text(), str(error))
+                    self.assertIn(logged, stderr.getvalue())
+                    self.assertEqual(bool(stderr.getvalue()), bool(logged))
 
     def test_closed_window_schedules_no_more_work(self) -> None:
         self.window.destroy()

@@ -67,6 +67,22 @@ def _os_icon(os_name: str) -> str:
     }.get(os_name.lower(), "network-server-symbolic")
 
 
+class _DeviceRow(Gtk.ListBoxRow):
+    def __init__(self, device: Device, expander: Gtk.Expander) -> None:
+        super().__init__()
+        self.device_id = device.id or device.ip or device.dns
+        self.expander = expander
+        self.add_css_class("device-row")
+        self.set_child(expander)
+
+
+class _ExitRow(Gtk.ListBoxRow):
+    def __init__(self, exit_node: ExitNode) -> None:
+        super().__init__()
+        self.country = exit_node.country
+        self.search = f"{exit_node.country} {exit_node.city} {exit_node.hostname}".casefold()
+
+
 class WaytailWindow(Gtk.ApplicationWindow):
     def __init__(self, application: Gtk.Application, executor: ThreadPoolExecutor) -> None:
         super().__init__(application=application)
@@ -335,9 +351,8 @@ class WaytailWindow(Gtk.ApplicationWindow):
         expanded = set()
         row = self.devices_list.get_row_at_index(0)
         while row is not None:
-            child = row.get_child()
-            if isinstance(child, Gtk.Expander) and child.get_expanded() and row._waytail_device_id:
-                expanded.add(row._waytail_device_id)
+            if isinstance(row, _DeviceRow) and row.device_id and row.expander.get_expanded():
+                expanded.add(row.device_id)
             row = row.get_next_sibling()
         _clear(self.devices_list)
         if not devices:
@@ -347,13 +362,10 @@ class WaytailWindow(Gtk.ApplicationWindow):
             return
         for device in devices:
             row = self._device_row(device)
-            row.get_child().set_expanded(row._waytail_device_id in expanded)
+            row.expander.set_expanded(row.device_id in expanded)
             self.devices_list.append(row)
 
-    def _device_row(self, device: Device) -> Gtk.ListBoxRow:
-        row = Gtk.ListBoxRow()
-        row._waytail_device_id = device.id or device.ip or device.dns
-        row.add_css_class("device-row")
+    def _device_row(self, device: Device) -> _DeviceRow:
         expander = Gtk.Expander()
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -392,17 +404,12 @@ class WaytailWindow(Gtk.ApplicationWindow):
         copy_button.connect("clicked", lambda _button: self._copy(device.ip))
         details.attach(copy_button, 1, len(values), 1, 1)
         expander.set_child(details)
-        row.set_child(expander)
-        return row
+        return _DeviceRow(device, expander)
 
     def _render_exits(self, exits: tuple[ExitNode, ...]) -> None:
         _clear(self.exits_list)
         for exit_node in exits:
-            row = Gtk.ListBoxRow()
-            row._waytail_country = exit_node.country
-            row._waytail_search = (
-                f"{exit_node.country} {exit_node.city} {exit_node.hostname}"
-            ).casefold()
+            row = _ExitRow(exit_node)
             button = Gtk.Button()
             button.add_css_class("exit-row")
             button.set_sensitive(exit_node.online or exit_node.active)
@@ -493,15 +500,15 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.exits_list.invalidate_filter()
         self.exits_list.invalidate_headers()
 
-    def _filter_exit(self, row: Gtk.ListBoxRow) -> bool:
-        return not self.search_text or self.search_text in row._waytail_search
+    def _filter_exit(self, row: _ExitRow) -> bool:
+        return not self.search_text or self.search_text in row.search
 
-    def _header_exit(self, row: Gtk.ListBoxRow, before: Gtk.ListBoxRow | None) -> None:
-        previous_country = before._waytail_country if before is not None else None
-        if row._waytail_country == previous_country:
+    def _header_exit(self, row: _ExitRow, before: _ExitRow | None) -> None:
+        previous_country = before.country if before is not None else None
+        if row.country == previous_country:
             row.set_header(None)
             return
-        header = _label(row._waytail_country, "country")
+        header = _label(row.country, "country")
         row.set_header(header)
 
     def _show_error(self, message: str) -> None:

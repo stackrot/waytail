@@ -244,7 +244,7 @@ class PanelTests(unittest.TestCase):
 
     def test_filter_is_case_insensitive_and_updates_country_headers(self) -> None:
         search = Mock()
-        search.get_text.return_value = "  LONDON  "
+        search.get_text.return_value = "  KINGDOM London  "
 
         self.window._search_changed(search)
 

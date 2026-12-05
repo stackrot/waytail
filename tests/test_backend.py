@@ -136,6 +136,19 @@ class StatusTests(unittest.TestCase):
         self.assertEqual((status.devices[0].rx, status.devices[0].tx), (0, 0))
 
     @patch("waytail.backend.run_tailscale")
+    def test_infinite_numbers_fall_back_to_the_default(self, run) -> None:
+        data = status_data()
+        data["Peer"]["device"].update(RxBytes=float("inf"), TxBytes=float("-inf"))
+        data["Peer"]["london-b"]["Location"]["Priority"] = float("inf")
+        run.return_value = json.dumps(data)
+
+        status = backend.load_status()
+
+        self.assertEqual((status.devices[0].rx, status.devices[0].tx), (0, 0))
+        london = next(node for node in status.exit_nodes if node.city == "London")
+        self.assertEqual((london.priority, london.ip), (0, "100.64.0.4"))
+
+    @patch("waytail.backend.run_tailscale")
     def test_status_groups_provider_exits_and_keeps_tailnet_exits_as_devices(self, run) -> None:
         run.return_value = json.dumps(status_data())
 

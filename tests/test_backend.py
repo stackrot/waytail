@@ -202,6 +202,32 @@ class StatusTests(unittest.TestCase):
                 self.assertTrue(group.online)
                 self.assertEqual(group.ip, "100.64.0.5")
 
+    @patch("waytail.backend.run_tailscale")
+    def test_group_connects_through_its_best_server(self, run) -> None:
+        for name, london_a, london_b, reverse, expected in (
+            ("online beats priority", (True, 0), (False, 9), False, "100.64.0.4"),
+            ("then the higher priority", (True, 1), (True, 5), False, "100.64.0.5"),
+            ("the first listed wins a tie", (True, 5), (True, 5), False, "100.64.0.4"),
+            ("whichever that is", (True, 5), (True, 5), True, "100.64.0.5"),
+            ("offline servers still rank", (False, 2), (False, 1), False, "100.64.0.4"),
+        ):
+            with self.subTest(name):
+                data = status_data()
+                for peer, (online, priority) in (("london-a", london_a), ("london-b", london_b)):
+                    data["Peer"][peer]["Online"] = online
+                    data["Peer"][peer]["Location"]["Priority"] = priority
+                if reverse:
+                    data["Peer"] = dict(reversed(data["Peer"].items()))
+                run.return_value = json.dumps(data)
+
+                group = next(
+                    node for node in backend.load_status().exit_nodes if node.city == "London"
+                )
+
+                self.assertEqual(group.ip, expected)
+                self.assertEqual(group.count, 2)
+                self.assertEqual(group.online, london_a[0] or london_b[0])
+
     @patch("waytail.backend.run_tailscale", return_value="[]")
     def test_status_rejects_non_object_json(self, _run) -> None:
         with self.assertRaisesRegex(backend.WaytailError, "expected a JSON object"):

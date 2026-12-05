@@ -88,8 +88,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         super().__init__(application=application)
         self.executor = executor
         self.status: TailnetStatus | None = None
-        self.refreshing = False
-        self.pending = False
+        self.busy = False
         self.search_text = ""
         self.height_limit = MAX_PANEL_HEIGHT
         self.set_title("Waytail")
@@ -295,15 +294,15 @@ class WaytailWindow(Gtk.ApplicationWindow):
             GLib.idle_add(self._resize_lists)
 
     def refresh(self) -> None:
-        if self.refreshing or self.pending:
+        if self.busy:
             return
-        self.refreshing = True
+        self.busy = True
         self._update_controls()
         future = self.executor.submit(load_status)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_refresh, task))
 
     def _finish_refresh(self, future: Future[TailnetStatus]) -> bool:
-        self.refreshing = False
+        self.busy = False
         self._update_controls()
         try:
             self.status = future.result()
@@ -444,7 +443,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
             self._run_action(set_exit_node, exit_node.ip)
 
     def _run_action(self, operation: Callable[..., None], *args: str) -> None:
-        if self.pending or self.refreshing:
+        if self.busy:
             return
         try:
             # Reject a bad signal offset before changing anything.
@@ -452,13 +451,13 @@ class WaytailWindow(Gtk.ApplicationWindow):
         except WaytailError as error:
             self._show_error(str(error))
             return
-        self.pending = True
+        self.busy = True
         self._update_controls()
         future = self.executor.submit(operation, *args)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_action, task))
 
     def _finish_action(self, future: Future[None]) -> bool:
-        self.pending = False
+        self.busy = False
         self._update_controls()
         try:
             future.result()
@@ -473,17 +472,16 @@ class WaytailWindow(Gtk.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _update_controls(self) -> None:
-        busy = self.pending or self.refreshing
-        if busy:
+        if self.busy:
             self.spinner.start()
         else:
             self.spinner.stop()
-        self.connection_button.set_sensitive(not busy)
-        self.refresh_button.set_sensitive(not busy)
-        self.exits_list.set_sensitive(not busy)
+        self.connection_button.set_sensitive(not self.busy)
+        self.refresh_button.set_sensitive(not self.busy)
+        self.exits_list.set_sensitive(not self.busy)
         active = self.status is not None and self.status.active_exit_node is not None
-        self.clear_exit_button.set_sensitive(active and not busy)
-        self.direct_button.set_sensitive(active and not busy)
+        self.clear_exit_button.set_sensitive(active and not self.busy)
+        self.direct_button.set_sensitive(active and not self.busy)
 
     def _toggle_connection(self, _button: Gtk.Button) -> None:
         if self.status and self.status.running:

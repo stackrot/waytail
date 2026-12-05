@@ -485,7 +485,7 @@ class CommandTests(unittest.TestCase):
 class WaybarSignalTests(unittest.TestCase):
     def test_signal_rejects_offsets_outside_the_realtime_range(self) -> None:
         maximum = int(signal.SIGRTMAX) - int(signal.SIGRTMIN)
-        for value in (-1, maximum + 1):
+        for value in (-1, 0, maximum + 1):
             with (
                 self.subTest(offset=value),
                 patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": str(value)}),
@@ -501,8 +501,13 @@ class WaybarSignalTests(unittest.TestCase):
         self.assertEqual(kill.call_count, 2)
 
     def test_signal_uses_configured_realtime_offset(self) -> None:
-        with patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "5"}):
-            self.assertEqual(backend.waybar_signal(), int(signal.SIGRTMIN) + 5)
+        maximum = int(signal.SIGRTMAX) - int(signal.SIGRTMIN)
+        for offset in (1, 5, maximum):
+            with (
+                self.subTest(offset=offset),
+                patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": str(offset)}),
+            ):
+                self.assertEqual(backend.waybar_signal(), int(signal.SIGRTMIN) + offset)
 
     def test_signal_rejects_invalid_offset(self) -> None:
         with (

@@ -404,8 +404,9 @@ def waybar_signal() -> int:
     except ValueError as error:
         raise WaytailError("WAYTAIL_WAYBAR_SIGNAL must be an integer") from error
     maximum = int(signal.SIGRTMAX) - int(signal.SIGRTMIN)
-    if not 0 <= offset <= maximum:
-        raise WaytailError(f"WAYTAIL_WAYBAR_SIGNAL must be between 0 and {maximum}")
+    # Waybar leaves SIGRTMIN itself unhandled, so offset 0 would kill it.
+    if not 1 <= offset <= maximum:
+        raise WaytailError(f"WAYTAIL_WAYBAR_SIGNAL must be between 1 and {maximum}")
     return int(signal.SIGRTMIN) + offset
 
 

@@ -25,7 +25,9 @@ except (ImportError, ValueError):
 class PanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        if not panel.Gtk.init_check():
+        # Once PyGObject has initialised GTK at import, init_check()
+        # succeeds whether or not a display was opened.
+        if not panel.Gtk.init_check() or panel.Gdk.Display.get_default() is None:
             if os.environ.get("WAYTAIL_REQUIRE_GTK_TESTS") == "1":
                 raise RuntimeError("The GTK test job requires a display")
             raise unittest.SkipTest("A GTK display is required")

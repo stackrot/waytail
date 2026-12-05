@@ -534,6 +534,8 @@ class WaybarSignalTests(unittest.TestCase):
             (proc / "101" / "comm").write_text("waybar\n", encoding="utf-8")
             (proc / "102").mkdir()
             (proc / "102" / "comm").write_text("python\n", encoding="utf-8")
+            (proc / "103").mkdir()
+            (proc / "103" / "comm").write_bytes(b"\xff\xfe\n")
             (proc / "self").mkdir()
 
             self.assertEqual(backend._waybar_pids(proc), (101,))

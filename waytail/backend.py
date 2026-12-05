@@ -426,7 +426,7 @@ def _waybar_pids(proc_root: Path = Path("/proc")) -> tuple[int, ...]:
         try:
             if entry.stat().st_uid != user_id:
                 continue
-            if (entry / "comm").read_text(encoding="utf-8").strip() != "waybar":
+            if (entry / "comm").read_bytes().strip() != b"waybar":
                 continue
         except OSError:
             continue

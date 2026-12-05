@@ -81,8 +81,9 @@ GDK_BACKEND=x11 WAYTAIL_REQUIRE_GTK_TESTS=1 xvfb-run -a dbus-run-session -- pyth
 python -m coverage report
 ```
 
-CI runs the lint, unit tests and wheel build on Python 3.11 and 3.15, and
-the full suite with GTK on Arch Linux.
+CI runs the lint, unit tests and wheel build on Python 3.11 and 3.15. On
+Arch Linux it runs the full suite with GTK, then the installer and the
+installed command.
 
 ## Security issues
 

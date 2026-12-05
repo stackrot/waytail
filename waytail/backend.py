@@ -6,7 +6,7 @@ import os
 import re
 import signal
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -198,18 +198,22 @@ def _device(raw_peer: dict[str, Any]) -> Device:
     )
 
 
-def load_status() -> TailnetStatus:
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _status_data() -> dict[str, Any]:
     try:
         data = json.loads(run_tailscale("status", "--json"))
     except json.JSONDecodeError as error:
         raise WaytailError(f"Invalid Tailscale status: {error}") from error
     if not isinstance(data, dict):
         raise WaytailError("Invalid Tailscale status: expected a JSON object")
+    return data
 
-    raw_self = data.get("Self") or {}
-    if not isinstance(raw_self, dict):
-        raw_self = {}
-    self_node = SelfNode(
+
+def _self_node(raw_self: dict[str, Any]) -> SelfNode:
+    return SelfNode(
         hostname=clean_name(raw_self.get("HostName"), raw_self.get("DNSName")),
         ip=_first_ip(raw_self),
         ips=_ips(raw_self),
@@ -218,95 +222,103 @@ def load_status() -> TailnetStatus:
         dns=_text(raw_self.get("DNSName")).rstrip("."),
     )
 
-    devices: list[Device] = []
-    grouped_exits: dict[str, dict[str, Any]] = {}
-    active_exit: ExitNode | None = None
-    peers = data.get("Peer") or {}
-    if not isinstance(peers, dict):
-        peers = {}
-    raw_exit = data.get("ExitNodeStatus")
-    if not isinstance(raw_exit, dict):
-        raw_exit = {}
-    exit_id = _text(raw_exit.get("ID"))
 
-    for raw_peer in peers.values():
+def _is_selected_exit(raw_peer: dict[str, Any], exit_id: str) -> bool:
+    # ExitNodeStatus, when present, overrides the peers' own ExitNode flags.
+    if exit_id:
+        return _text(raw_peer.get("ID")) == exit_id
+    return bool(raw_peer.get("ExitNode"))
+
+
+def _exit_node(raw_peer: dict[str, Any], location: dict[str, Any], active: bool) -> ExitNode:
+    country_code = _text(location.get("CountryCode"))
+    country = _text(location.get("Country")) or "Tailnet"
+    city = re.sub(r", [A-Z]{2}$", "", _text(location.get("City")))
+    ip = _first_ip(raw_peer)
+    # Provider servers share a key per city; everything else stands alone.
+    key = (
+        f"{country_code}|{country}|{city}"
+        if location and city
+        else f"peer|{_text(raw_peer.get('ID')) or ip}"
+    )
+    return ExitNode(
+        key=key,
+        country=country,
+        country_code=country_code,
+        city=city,
+        hostname=clean_name(raw_peer.get("HostName"), raw_peer.get("DNSName")),
+        ip=ip,
+        online=bool(raw_peer.get("Online")),
+        count=1,
+        priority=_integer(location.get("Priority"), -1),
+        active=active,
+    )
+
+
+def _exit_group(servers: list[ExitNode]) -> ExitNode:
+    # The group connects through its best server: online first, then the
+    # highest priority, keeping the earliest on a tie.
+    best = max(servers, key=lambda server: (server.online, server.priority))
+    return replace(
+        servers[0],
+        hostname=best.hostname,
+        ip=best.ip,
+        online=best.online,
+        count=len(servers),
+        priority=best.priority,
+        active=any(server.active for server in servers),
+    )
+
+
+def _unlisted_exit(raw_exit: dict[str, Any], exit_id: str) -> ExitNode:
+    ip = _first_ip(raw_exit).split("/", 1)[0]
+    return ExitNode(
+        key=f"peer|{exit_id}",
+        country="Tailnet",
+        country_code="",
+        city="",
+        hostname=ip or exit_id,
+        ip=ip,
+        online=bool(raw_exit.get("Online")),
+        count=1,
+        priority=-1,
+        active=True,
+    )
+
+
+def load_status() -> TailnetStatus:
+    data = _status_data()
+    raw_exit = _mapping(data.get("ExitNodeStatus"))
+    exit_id = _text(raw_exit.get("ID"))
+    devices: list[Device] = []
+    groups: dict[str, list[ExitNode]] = {}
+    active_exit: ExitNode | None = None
+
+    for raw_peer in _mapping(data.get("Peer")).values():
         if not isinstance(raw_peer, dict):
             continue
-
-        peer_id = _text(raw_peer.get("ID"))
-        active = peer_id == exit_id if exit_id else bool(raw_peer.get("ExitNode"))
+        active = _is_selected_exit(raw_peer, exit_id)
         exit_option = bool(raw_peer.get("ExitNodeOption"))
-        raw_location = raw_peer.get("Location")
-        location = raw_location if isinstance(raw_location, dict) else {}
+        location = _mapping(raw_peer.get("Location"))
         if not exit_option or not location:
             devices.append(_device(raw_peer))
         if not exit_option and not active:
             continue
-
-        country = _text(location.get("Country")) or "Tailnet"
-        country_code = _text(location.get("CountryCode"))
-        city = re.sub(r", [A-Z]{2}$", "", _text(location.get("City")))
-        hostname = clean_name(raw_peer.get("HostName"), raw_peer.get("DNSName"))
-        key = (
-            f"{country_code}|{country}|{city}"
-            if location and city
-            else f"peer|{peer_id or _first_ip(raw_peer)}"
-        )
-        online = bool(raw_peer.get("Online"))
-        priority = _integer(location.get("Priority"), -1)
-        candidate = {
-            "key": key,
-            "country": country,
-            "country_code": country_code,
-            "city": city,
-            "hostname": hostname,
-            "ip": _first_ip(raw_peer),
-            "online": online,
-            "count": 1,
-            "priority": priority,
-            "active": active,
-        }
+        node = _exit_node(raw_peer, location, active)
         if active:
-            active_exit = ExitNode(**candidate)
-        current = grouped_exits.get(key)
-
-        if current is None:
-            grouped_exits[key] = candidate
-            continue
-
-        current["count"] += 1
-        better = (online and not current["online"]) or (
-            online == current["online"] and priority > current["priority"]
-        )
-        if better:
-            current["hostname"] = hostname
-            current["ip"] = _first_ip(raw_peer)
-            current["priority"] = priority
-        current["online"] = current["online"] or online
-        current["active"] = current["active"] or active
+            active_exit = node
+        groups.setdefault(node.key, []).append(node)
 
     devices.sort(key=lambda device: (not device.online, device.hostname.casefold()))
-    exit_nodes = [ExitNode(**values) for values in grouped_exits.values()]
+    exit_nodes = [_exit_group(servers) for servers in groups.values()]
     if active_exit is None and exit_id:
-        ip = _first_ip(raw_exit).split("/", 1)[0]
-        active_exit = ExitNode(
-            key=f"peer|{exit_id}",
-            country="Tailnet",
-            country_code="",
-            city="",
-            hostname=ip or exit_id,
-            ip=ip,
-            online=bool(raw_exit.get("Online")),
-            count=1,
-            priority=-1,
-            active=True,
-        )
+        active_exit = _unlisted_exit(raw_exit, exit_id)
         exit_nodes.append(active_exit)
     exit_nodes.sort(key=lambda node: (node.country.casefold(), node.city.casefold()))
 
     return TailnetStatus(
         backend_state=_text(data.get("BackendState")) or "Unknown",
-        self_node=self_node,
+        self_node=_self_node(_mapping(data.get("Self"))),
         devices=tuple(devices),
         exit_nodes=tuple(exit_nodes),
         active_exit_node=active_exit,

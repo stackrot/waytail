@@ -406,6 +406,17 @@ class StatusTests(unittest.TestCase):
             with self.subTest(expected=expected), patch("waytail.backend.datetime", Clock):
                 self.assertEqual(backend.connection_summary(changed), expected)
 
+    @patch("waytail.backend.run_tailscale")
+    def test_exit_selection_needs_an_address(self, run) -> None:
+        for address in ("", "  "):
+            with (
+                self.subTest(address=address),
+                self.assertRaisesRegex(backend.WaytailError, "address is required"),
+            ):
+                backend.set_exit_node(address)
+
+        run.assert_not_called()
+
     def test_relative_time_accepts_naive_timestamps(self) -> None:
         self.assertNotEqual(backend.relative_time("2026-08-02T18:00:00"), "—")
 

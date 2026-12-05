@@ -390,6 +390,9 @@ def disconnect() -> None:
 
 
 def set_exit_node(ip: str) -> None:
+    # An empty --exit-node= is how Tailscale clears the exit node.
+    if not ip.strip():
+        raise WaytailError("An exit node address is required.")
     run_tailscale("set", f"--exit-node={ip}", timeout=60)
 
 

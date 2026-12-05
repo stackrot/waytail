@@ -110,6 +110,19 @@ class CliTests(unittest.TestCase):
         clear.assert_not_called()
         refresh.assert_not_called()
 
+    @patch("waytail.cli.refresh_waybar")
+    @patch("waytail.backend.run_tailscale")
+    def test_empty_exit_address_is_an_error_not_a_reset(self, run, refresh) -> None:
+        error = io.StringIO()
+
+        with redirect_stderr(error):
+            result = cli.main(["set-exit", ""])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(error.getvalue(), "An exit node address is required.\n")
+        run.assert_not_called()
+        refresh.assert_not_called()
+
     @patch("waytail.cli.waybar_payload", return_value={"text": "", "class": ["connected"]})
     def test_waybar_prints_json(self, _payload) -> None:
         output = io.StringIO()

@@ -81,6 +81,8 @@ cd waytail
 
 The installer creates a system-site-enabled virtual environment under `${XDG_DATA_HOME:-$HOME/.local/share}/waytail`, links `waytail` into `${XDG_BIN_HOME:-$HOME/.local/bin}`, and installs the state icons under `${XDG_CONFIG_HOME:-$HOME/.config}/waybar/waytail`. It does not edit Hyprland or Waybar configuration.
 
+The installer needs network access, because pip fetches setuptools to build the package. Run it again after a Python minor-version upgrade, such as 3.14 to 3.15: the virtual environment keeps Waytail under the old version's directory, so `waytail` fails to import until it is reinstalled.
+
 Validate the installation:
 
 ```bash
@@ -179,10 +181,11 @@ Waytail resumes authenticated connections. If sign-in is required, run `tailscal
 | `waytail/backend.py` | Tailscale JSON model, commands and Waybar payload |
 | `waytail/panel.py` | GTK4 device and exit-node interface |
 | `waytail/cli.py` | Command-line entry point |
+| `waytail/_layer_shell.py` | Loads gtk4-layer-shell ahead of GTK |
 | `waytail/resources` | Panel theme and icons |
 | `examples` | Hyprland and Waybar integration |
 | `scripts/install.sh` | Isolated user installation |
-| `tests` | Backend and CLI regression coverage |
+| `tests` | Backend, CLI and panel regression coverage |
 
 ## Security
 

@@ -36,6 +36,9 @@ from .backend import (
 
 
 RESOURCE_ROOT = Path(__file__).with_name("resources")
+# Logical pixels. The panel is also held to three quarters of the monitor.
+MAX_PANEL_HEIGHT = 680
+MAX_LIST_HEIGHT = 480
 
 
 def _label(text: str = "", css: str | None = None, wrap: bool = False) -> Gtk.Label:
@@ -72,7 +75,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.refreshing = False
         self.pending = False
         self.search_text = ""
-        self.height_limit = 680
+        self.height_limit = MAX_PANEL_HEIGHT
         self.set_title("Waytail")
         self.add_css_class("waytail")
         self.set_decorated(False)
@@ -174,7 +177,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         devices_scroll = Gtk.ScrolledWindow()
         devices_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         devices_scroll.set_propagate_natural_height(True)
-        devices_scroll.set_max_content_height(480)
+        devices_scroll.set_max_content_height(MAX_LIST_HEIGHT)
         devices_scroll.set_child(self.devices_list)
         self.devices_page = devices_scroll
         self.stack.add_titled(devices_scroll, "devices", "Devices")
@@ -199,7 +202,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         exits_scroll = Gtk.ScrolledWindow()
         exits_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         exits_scroll.set_propagate_natural_height(True)
-        exits_scroll.set_max_content_height(480)
+        exits_scroll.set_max_content_height(MAX_LIST_HEIGHT)
         exits_scroll.set_vexpand(True)
         exits_scroll.set_child(self.exits_list)
         self.exits_scroll = exits_scroll
@@ -250,7 +253,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
             monitor = display_monitors.get_item(index)
             if monitor.get_connector() == connector:
                 Gtk4LayerShell.set_monitor(self, monitor)
-                self.height_limit = min(680, monitor.get_geometry().height * 3 // 4)
+                self.height_limit = min(MAX_PANEL_HEIGHT, monitor.get_geometry().height * 3 // 4)
                 self._resize_lists()
                 return
 
@@ -266,7 +269,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
             (self.exits_page, self.exits_scroll),
         ):
             controls = page.measure(vertical, width)[1] - scroll.measure(vertical, width)[1]
-            height = max(1, min(480, self.height_limit - chrome - controls))
+            height = max(1, min(MAX_LIST_HEIGHT, self.height_limit - chrome - controls))
             scroll.set_max_content_height(height)
 
     def do_css_changed(self, change: Gtk.CssStyleChange) -> None:

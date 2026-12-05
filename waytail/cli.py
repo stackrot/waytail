@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "panel":
         try:
             from .panel import run_panel
+        # gi.require_version raises ValueError when a typelib is missing.
         except (ImportError, ValueError) as error:
             print(error, file=sys.stderr)
             return 1

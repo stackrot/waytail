@@ -6,6 +6,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
+# Must stay ahead of the GTK import: see _layer_shell.
 from . import _layer_shell as _layer_shell
 
 import gi

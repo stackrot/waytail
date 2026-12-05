@@ -16,6 +16,8 @@ class WaytailError(RuntimeError):
     pass
 
 
+# Waybar hides a custom module whose text is empty. The icon is a CSS
+# background, so a zero-width space keeps the module on the bar.
 _WAYBAR_ANCHOR = "\u200b"
 
 

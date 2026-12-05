@@ -577,4 +577,7 @@ class WaytailApplication(Gtk.Application):
 
 
 def run_panel() -> int:
+    # init_check() also succeeds once GTK has already failed to open a display.
+    if not Gtk.init_check() or Gdk.Display.get_default() is None:
+        raise WaytailError("No display is available. The panel needs a running Hyprland session.")
     return WaytailApplication().run([])

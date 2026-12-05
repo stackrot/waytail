@@ -34,21 +34,23 @@ def parser() -> argparse.ArgumentParser:
     return root
 
 
+def _run_panel() -> int:
+    try:
+        from .panel import run_panel
+    # gi.require_version raises ValueError when a typelib is missing.
+    except (ImportError, ValueError) as error:
+        raise WaytailError(str(error)) from error
+    return run_panel()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.command == "waybar":
         print(json.dumps(waybar_payload(), ensure_ascii=False))
         return 0
-    if args.command == "panel":
-        try:
-            from .panel import run_panel
-        # gi.require_version raises ValueError when a typelib is missing.
-        except (ImportError, ValueError) as error:
-            print(error, file=sys.stderr)
-            return 1
-
-        return run_panel()
     try:
+        if args.command == "panel":
+            return _run_panel()
         if args.command == "status":
             print(json.dumps(asdict(load_status()), indent=2, ensure_ascii=False))
             return 0

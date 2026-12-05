@@ -220,6 +220,24 @@ class PanelTests(unittest.TestCase):
         self.assert_controls_enabled()
         self.assertEqual(self.window.error.get_text(), "Daemon unavailable")
 
+    def test_run_panel_needs_a_display(self) -> None:
+        with (
+            patch.object(panel.Gdk.Display, "get_default", return_value=None),
+            patch.object(panel, "WaytailApplication") as application,
+            self.assertRaisesRegex(backend.WaytailError, "No display is available"),
+        ):
+            panel.run_panel()
+
+        application.assert_not_called()
+
+    def test_run_panel_returns_the_application_exit_code(self) -> None:
+        with patch.object(panel, "WaytailApplication") as application:
+            application.return_value.run.return_value = 3
+
+            self.assertEqual(panel.run_panel(), 3)
+
+        application.return_value.run.assert_called_once_with([])
+
     def test_only_unexpected_failures_print_a_traceback(self) -> None:
         for error, logged in (
             (backend.WaytailError("Access denied"), ""),

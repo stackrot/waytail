@@ -80,6 +80,17 @@ class CliTests(unittest.TestCase):
             self.assertEqual(cli.main(["panel"]), 7)
         application.assert_called_once_with()
 
+    def test_panel_start_failure_reports_one_line_and_fails(self) -> None:
+        run_panel = Mock(side_effect=WaytailError("No display is available."))
+        errors = io.StringIO()
+        with (
+            patch.dict(sys.modules, {"waytail.panel": SimpleNamespace(run_panel=run_panel)}),
+            redirect_stderr(errors),
+        ):
+            result = cli.main(["panel"])
+        self.assertEqual(result, 1)
+        self.assertEqual(errors.getvalue(), "No display is available.\n")
+
     def test_missing_panel_dependencies_report_an_error_without_traceback(self) -> None:
         errors = io.StringIO()
         with patch.dict(sys.modules, {"waytail.panel": None}), redirect_stderr(errors):

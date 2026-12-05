@@ -21,16 +21,110 @@ except (ImportError, ValueError):
     panel = None
 
 
+def require_display() -> None:
+    # Once PyGObject has initialised GTK at import, init_check()
+    # succeeds whether or not a display was opened.
+    if panel.Gtk.init_check() and panel.Gdk.Display.get_default() is not None:
+        return
+    if os.environ.get("WAYTAIL_REQUIRE_GTK_TESTS") == "1":
+        raise RuntimeError("The GTK test job requires a display")
+    raise unittest.SkipTest("A GTK display is required")
+
+
+@unittest.skipIf(panel is None, "GTK4 and gtk4-layer-shell are required")
+class LifecycleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        # These tests present a real window, so they only run with
+        # WAYTAIL_REQUIRE_GTK_TESTS=1, which the virtual-display run sets.
+        if os.environ.get("WAYTAIL_REQUIRE_GTK_TESTS") != "1":
+            raise unittest.SkipTest("WAYTAIL_REQUIRE_GTK_TESTS=1 is required")
+        require_display()
+
+    def setUp(self) -> None:
+        with patch("waytail.backend.run_tailscale", return_value=json.dumps(status_data())):
+            status = backend.load_status()
+        self.load_status = Mock(return_value=status)
+        self.refresh_waybar = Mock()
+        for patcher in (
+            patch.object(panel, "Gtk4LayerShell"),
+            patch.object(panel.GLib, "timeout_add_seconds"),
+            patch.object(panel.subprocess, "run", side_effect=OSError("hyprctl is missing")),
+            patch.object(panel, "load_status", self.load_status),
+            patch.object(panel, "refresh_waybar", self.refresh_waybar),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.application = panel.WaytailApplication()
+        self.application.set_application_id("com.stackrot.waytail.tests.lifecycle")
+        self.application.set_flags(panel.Gio.ApplicationFlags.NON_UNIQUE)
+        # Cleanups run in reverse: join the worker, dispatch what it queued
+        # for the closed window, and only then drop the patches.
+        self.addCleanup(self.drain_main_context)
+        self.addCleanup(self.application.executor.shutdown)
+
+    @staticmethod
+    def drain_main_context() -> None:
+        context = panel.GLib.MainContext.default()
+        for _ in range(100):
+            if not context.iteration(False):
+                break
+
+    def run_steps(self, *steps) -> int:
+        # Runs the application, taking each (ready, act) step once ready holds.
+        remaining = list(steps)
+        timed_out = []
+
+        def advance() -> bool:
+            window = self.application.window
+            if window is None or not remaining[0][0](window):
+                return panel.GLib.SOURCE_CONTINUE
+            remaining.pop(0)[1](window)
+            return bool(remaining)
+
+        def give_up() -> bool:
+            timed_out.append(True)
+            self.application.quit()
+            return panel.GLib.SOURCE_REMOVE
+
+        sources = (panel.GLib.timeout_add(5, advance), panel.GLib.timeout_add(10_000, give_up))
+        try:
+            exit_code = self.application.run([])
+        finally:
+            context = panel.GLib.MainContext.default()
+            for source in sources:
+                if context.find_source_by_id(source) is not None:
+                    panel.GLib.source_remove(source)
+        self.assertFalse(timed_out, "the panel never closed")
+        self.assertFalse(remaining, "the panel closed before every step ran")
+        return exit_code
+
+    def test_panel_runs_an_action_and_closes_on_the_next_activation(self) -> None:
+        action = Mock()
+        hostnames = []
+
+        def close(window) -> None:
+            hostnames.append(window.hostname.get_text())
+            self.application.activate()
+
+        exit_code = self.run_steps(
+            (lambda window: not window.busy, lambda window: window._run_action(action)),
+            (lambda window: not window.busy, close),
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(hostnames, ["desktop"])
+        action.assert_called_once_with()
+        self.refresh_waybar.assert_called_once_with()
+        self.assertEqual(self.load_status.call_count, 2)
+        self.assertIsNone(self.application.window.get_application())
+
+
 @unittest.skipIf(panel is None, "GTK4 and gtk4-layer-shell are required")
 class PanelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        # Once PyGObject has initialised GTK at import, init_check()
-        # succeeds whether or not a display was opened.
-        if not panel.Gtk.init_check() or panel.Gdk.Display.get_default() is None:
-            if os.environ.get("WAYTAIL_REQUIRE_GTK_TESTS") == "1":
-                raise RuntimeError("The GTK test job requires a display")
-            raise unittest.SkipTest("A GTK display is required")
+        require_display()
         cls.application = panel.WaytailApplication()
         cls.application.set_application_id("com.stackrot.waytail.tests")
         cls.application.set_flags(panel.Gio.ApplicationFlags.NON_UNIQUE)
@@ -123,6 +217,26 @@ class PanelTests(unittest.TestCase):
 
         self.assert_controls_enabled()
         self.assertEqual(self.window.error.get_text(), "Daemon unavailable")
+
+    def test_closed_window_schedules_no_more_work(self) -> None:
+        self.window.destroy()
+
+        self.window.refresh()
+        self.window._scheduled_refresh()
+
+        self.executor.submit.assert_not_called()
+        self.assertFalse(self.window.busy)
+
+    @patch("waytail.panel.refresh_waybar")
+    def test_action_finishing_after_close_refreshes_waybar_only(self, refresh_waybar) -> None:
+        self.window._run_action(backend.clear_exit_node)
+        self.task.set_result(None)
+        self.window.destroy()
+
+        self.window._finish_action(self.task)
+
+        refresh_waybar.assert_called_once_with()
+        self.executor.submit.assert_called_once_with(backend.clear_exit_node)
 
     def test_action_cannot_overlap_a_status_refresh(self) -> None:
         self.window.refresh()

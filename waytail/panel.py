@@ -294,7 +294,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
             GLib.idle_add(self._resize_lists)
 
     def refresh(self) -> None:
-        if self.busy:
+        # A closed window has left its application, and the application's
+        # executor stops taking work once it shuts down.
+        if self.busy or self.get_application() is None:
             return
         self.busy = True
         self._update_controls()
@@ -515,8 +517,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self._resize_lists()
 
     def _scheduled_refresh(self) -> bool:
-        if self.get_visible():
-            self.refresh()
+        self.refresh()
         return GLib.SOURCE_CONTINUE
 
     def _on_key(

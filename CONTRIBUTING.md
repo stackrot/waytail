@@ -72,7 +72,9 @@ python -m pip wheel --no-deps --wheel-dir dist .
 ```
 
 Panel tests are skipped if GTK or a display isn't available. Set
-`WAYTAIL_REQUIRE_GTK_TESTS=1` to require them. With `python-coverage`,
+`WAYTAIL_REQUIRE_GTK_TESTS=1` to require them. The lifecycle tests open
+a real window and only run with that variable set, so use it with the
+virtual display rather than on your desktop. With `python-coverage`,
 `xorg-server-xvfb` and `xorg-xauth` installed, this runs the full suite in a
 virtual display and checks the 90% coverage floor, as CI does:
 

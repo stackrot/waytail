@@ -170,6 +170,45 @@ class PanelTests(unittest.TestCase):
                 else:
                     action.assert_called_once_with(panel.set_exit_node, node.ip)
 
+    def test_offline_exits_cannot_be_selected_unless_active(self) -> None:
+        node = self.window.status.exit_nodes[0]
+        self.window._render_exits((
+            replace(node, key="offline", online=False, active=False),
+            replace(node, key="selected", online=False, active=True),
+            replace(node, key="online", online=True, active=False),
+        ))
+
+        buttons = [self.window.exits_list.get_row_at_index(i).get_child() for i in range(3)]
+
+        self.assertEqual([button.get_sensitive() for button in buttons], [False, True, True])
+
+    def test_copy_button_puts_the_device_address_on_the_clipboard(self) -> None:
+        device = self.window.status.devices[0]
+        details = self.window.devices_list.get_row_at_index(0).get_child().get_child()
+        display = Mock()
+
+        with patch.object(panel.Gdk.Display, "get_default", return_value=display):
+            details.get_child_at(1, 5).emit("clicked")
+
+        display.get_clipboard.return_value.set.assert_called_once_with(device.ip)
+
+    def test_escape_closes_the_panel(self) -> None:
+        controllers = self.window.observe_controllers()
+        keys = next(
+            controller
+            for controller in (controllers.get_item(i) for i in range(controllers.get_n_items()))
+            if isinstance(controller, panel.Gtk.EventControllerKey)
+        )
+        no_modifiers = panel.Gdk.ModifierType(0)
+
+        with patch.object(self.window, "close") as close:
+            self.assertFalse(keys.emit("key-pressed", panel.Gdk.KEY_a, 0, no_modifiers))
+            close.assert_not_called()
+
+            self.assertTrue(keys.emit("key-pressed", panel.Gdk.KEY_Escape, 0, no_modifiers))
+
+        close.assert_called_once_with()
+
     def test_connection_button_uses_latest_connection_state(self) -> None:
         with patch.object(self.window, "_run_action") as action:
             self.window.connection_button.emit("clicked")

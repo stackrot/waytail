@@ -6,6 +6,7 @@ import signal
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
@@ -149,6 +150,38 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(status.active_exit_node.ip, "100.64.0.4")
         self.assertEqual(status.active_exit_node.hostname, "london-a")
         self.assertEqual(status.active_exit_node.priority, 0)
+
+    @patch("waytail.backend.run_tailscale")
+    def test_devices_and_exit_nodes_are_sorted_for_display(self, run) -> None:
+        data = status_data()
+        data["Peer"]["device"]["HostName"] = "Zeta"
+        data["Peer"]["edinburgh"]["Location"]["City"] = "York, GB"
+        data["Peer"]["sydney"] = {
+            "ID": "sydney",
+            "HostName": "sydney",
+            "TailscaleIPs": ["100.64.0.7"],
+            "Online": True,
+            "ExitNodeOption": True,
+            "Location": {"Country": "Australia", "CountryCode": "AU", "City": "Sydney"},
+        }
+        data["Peer"] = dict(reversed(data["Peer"].items()))
+        run.return_value = json.dumps(data)
+
+        status = backend.load_status()
+
+        self.assertEqual(
+            [device.hostname for device in status.devices],
+            ["server", "Zeta", "located"],
+        )
+        self.assertEqual(
+            [(node.country, node.city) for node in status.exit_nodes],
+            [
+                ("Australia", "Sydney"),
+                ("Tailnet", ""),
+                ("United Kingdom", "London"),
+                ("United Kingdom", "York"),
+            ],
+        )
 
     @patch("waytail.backend.run_tailscale")
     def test_group_availability_does_not_replace_active_server_status(self, run) -> None:
@@ -295,6 +328,38 @@ class StatusTests(unittest.TestCase):
 
         run.assert_called_once_with("set", "--exit-node=100.64.0.3", timeout=60)
 
+    @patch("waytail.backend.run_tailscale")
+    def test_disconnect_and_clear_exit_run_the_expected_commands(self, run) -> None:
+        backend.disconnect()
+        backend.clear_exit_node()
+
+        self.assertEqual(
+            run.call_args_list,
+            [call("down", timeout=60), call("set", "--exit-node=", timeout=60)],
+        )
+
+    def test_relative_time_reports_the_largest_whole_unit(self) -> None:
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 8, 2, 18, 0, 0, tzinfo=tz)
+
+        with patch("waytail.backend.datetime", Clock):
+            for stamp, expected in (
+                ("2026-08-02T17:59:30Z", "30s ago"),
+                ("2026-08-02T17:59:00Z", "1m ago"),
+                ("2026-08-02T17:55:00Z", "5m ago"),
+                ("2026-08-02T17:00:00Z", "1h ago"),
+                ("2026-08-02T15:00:00Z", "3h ago"),
+                ("2026-08-01T18:00:00Z", "1d ago"),
+                ("2026-07-31T18:00:00Z", "2d ago"),
+                ("2026-08-02T18:00:05Z", "0s ago"),
+                ("not a timestamp", "—"),
+                ("", "—"),
+            ):
+                with self.subTest(stamp=stamp):
+                    self.assertEqual(backend.relative_time(stamp), expected)
+
     def test_relative_time_accepts_naive_timestamps(self) -> None:
         self.assertNotEqual(backend.relative_time("2026-08-02T18:00:00"), "—")
 
@@ -410,6 +475,8 @@ class WaybarSignalTests(unittest.TestCase):
             (proc / "self").mkdir()
 
             self.assertEqual(backend._waybar_pids(proc), (101,))
+            with patch("waytail.backend.os.getuid", return_value=os.getuid() + 1):
+                self.assertEqual(backend._waybar_pids(proc), ())
 
     @patch("waytail.backend.os.kill")
     @patch("waytail.backend._waybar_pids", return_value=(101, 102))

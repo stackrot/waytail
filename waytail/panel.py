@@ -68,6 +68,14 @@ def _os_icon(os_name: str) -> str:
     }.get(os_name.lower(), "network-server-symbolic")
 
 
+def _apply(operation: Callable[..., None], *args: str) -> None:
+    # Runs on the worker. Signalling Waybar from here, not from the main
+    # loop, keeps the bar right when the panel closes before the change
+    # lands. _run_action has already checked the signal offset.
+    operation(*args)
+    refresh_waybar()
+
+
 class _DeviceRow(Gtk.ListBoxRow):
     def __init__(self, device: Device, expander: Gtk.Expander) -> None:
         super().__init__()
@@ -456,7 +464,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
             return
         self.busy = True
         self._update_controls()
-        future = self.executor.submit(operation, *args)
+        future = self.executor.submit(_apply, operation, *args)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_action, task))
 
     def _finish_action(self, future: Future[None]) -> bool:
@@ -467,10 +475,6 @@ class WaytailWindow(Gtk.ApplicationWindow):
         except Exception as error:
             self._show_failure(error)
             return GLib.SOURCE_REMOVE
-        try:
-            refresh_waybar()
-        except WaytailError as error:
-            self._show_error(str(error))
         self.refresh()
         return GLib.SOURCE_REMOVE
 

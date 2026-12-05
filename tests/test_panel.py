@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+import threading
 import unittest
 from concurrent.futures import Future
 from contextlib import redirect_stderr
@@ -121,6 +122,26 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.load_status.call_count, 2)
         self.assertIsNone(self.application.window.get_application())
 
+    def test_action_refreshes_waybar_when_the_panel_closes_first(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def action() -> None:
+            started.set()
+            release.wait(10)
+
+        exit_code = self.run_steps(
+            (lambda window: not window.busy, lambda window: window._run_action(action)),
+            (lambda _window: started.is_set(), lambda _window: self.application.activate()),
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.refresh_waybar.assert_not_called()
+        release.set()
+        self.application.executor.shutdown()
+        self.refresh_waybar.assert_called_once_with()
+
 
 @unittest.skipIf(panel is None, "GTK4 and gtk4-layer-shell are required")
 class PanelTests(unittest.TestCase):
@@ -206,8 +227,7 @@ class PanelTests(unittest.TestCase):
             self.window.error.get_text(), "WAYTAIL_WAYBAR_SIGNAL must be an integer"
         )
 
-    @patch("waytail.panel.refresh_waybar")
-    def test_failed_refresh_after_action_restores_controls(self, _refresh) -> None:
+    def test_failed_refresh_after_action_restores_controls(self) -> None:
         self.window._run_action(backend.clear_exit_node)
         self.task.set_result(None)
         refresh = Future()
@@ -270,16 +290,32 @@ class PanelTests(unittest.TestCase):
         self.executor.submit.assert_not_called()
         self.assertFalse(self.window.busy)
 
-    @patch("waytail.panel.refresh_waybar")
-    def test_action_finishing_after_close_refreshes_waybar_only(self, refresh_waybar) -> None:
+    def test_action_finishing_after_close_schedules_no_refresh(self) -> None:
         self.window._run_action(backend.clear_exit_node)
         self.task.set_result(None)
         self.window.destroy()
 
         self.window._finish_action(self.task)
 
+        self.executor.submit.assert_called_once_with(panel._apply, backend.clear_exit_node)
+
+    @patch("waytail.panel.refresh_waybar")
+    def test_worker_signals_waybar_after_the_change(self, refresh_waybar) -> None:
+        operation = Mock(side_effect=lambda *_args: refresh_waybar.assert_not_called())
+
+        panel._apply(operation, "100.64.0.3")
+
+        operation.assert_called_once_with("100.64.0.3")
         refresh_waybar.assert_called_once_with()
-        self.executor.submit.assert_called_once_with(backend.clear_exit_node)
+
+    @patch("waytail.panel.refresh_waybar")
+    def test_worker_leaves_waybar_alone_when_the_change_fails(self, refresh_waybar) -> None:
+        operation = Mock(side_effect=backend.WaytailError("Access denied"))
+
+        with self.assertRaisesRegex(backend.WaytailError, "Access denied"):
+            panel._apply(operation)
+
+        refresh_waybar.assert_not_called()
 
     def test_action_cannot_overlap_a_status_refresh(self) -> None:
         self.window.refresh()

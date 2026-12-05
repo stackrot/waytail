@@ -558,10 +558,10 @@ class WaytailApplication(Gtk.Application):
         if self.window is None:
             self.window = WaytailWindow(self, self.executor)
             self.window.present_panel()
-        elif self.window.get_visible():
-            self.window.close()
         else:
-            self.window.present_panel()
+            # Closing destroys the window and ends the run, so a second
+            # activation only ever finds an open panel to toggle off.
+            self.window.close()
 
     def do_shutdown(self) -> None:
         self.executor.shutdown(wait=False, cancel_futures=True)

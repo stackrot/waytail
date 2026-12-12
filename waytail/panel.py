@@ -464,6 +464,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
         try:
             self.status = future.result()
         except Exception as error:
+            # With no earlier status, the subtitle would stay on "Loading…".
+            if self.status is None:
+                self.connection.set_text("Status unavailable")
             self._show_failure(error)
             return GLib.SOURCE_REMOVE
         self._show_error("")

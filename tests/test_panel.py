@@ -240,6 +240,26 @@ class PanelTests(unittest.TestCase):
         self.assert_controls_enabled()
         self.assertEqual(self.window.error.get_text(), "Daemon unavailable")
 
+    def test_failed_first_load_replaces_the_loading_subtitle(self) -> None:
+        first = Future()
+        self.executor.submit.return_value = first
+        window = panel.WaytailWindow(self.application, self.executor)
+        self.addCleanup(window.destroy)
+        first.set_exception(backend.WaytailError("Tailscale is not running"))
+
+        window._finish_refresh(first)
+
+        self.assertEqual(window.connection.get_text(), "Status unavailable")
+        self.assertEqual(window.error.get_text(), "Tailscale is not running")
+
+    def test_failed_refresh_keeps_the_earlier_subtitle(self) -> None:
+        subtitle = self.window.connection.get_text()
+        self.task.set_exception(backend.WaytailError("Daemon unavailable"))
+
+        self.window._finish_refresh(self.task)
+
+        self.assertEqual(self.window.connection.get_text(), subtitle)
+
     def test_run_panel_needs_a_display(self) -> None:
         with (
             patch.object(panel.Gdk.Display, "get_default", return_value=None),

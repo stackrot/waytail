@@ -321,6 +321,19 @@ class StatusTests(unittest.TestCase):
         self.assertIn("&lt;London &amp; City&gt;", payload["tooltip"])
 
     @patch("waytail.backend.run_tailscale")
+    def test_waybar_flags_an_exit_node_that_is_offline(self, run) -> None:
+        data = status_data()
+        data["ExitNodeStatus"] = {"ID": "london-a", "Online": False}
+        data["Peer"]["london-a"]["Online"] = False
+        run.return_value = json.dumps(data)
+
+        payload = backend.waybar_payload()
+
+        self.assertEqual(payload["class"], ["connected", "exit-node", "exit-node-offline"])
+        self.assertEqual(payload["alt"], "exit-node-offline")
+        self.assertIn("Exit node · London, United Kingdom (offline)", payload["tooltip"])
+
+    @patch("waytail.backend.run_tailscale")
     def test_waybar_does_not_show_exit_routing_while_stopped(self, run) -> None:
         data = status_data()
         data["BackendState"] = "Stopped"

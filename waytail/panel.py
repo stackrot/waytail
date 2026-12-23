@@ -330,6 +330,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         )
         strip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         strip.add_css_class("active-exit")
+        self.exit_strip = strip
         self.active_exit_label = _label()
         self.active_exit_label.set_hexpand(True)
         strip.append(self.active_exit_label)
@@ -495,10 +496,15 @@ class WaytailWindow(Gtk.ApplicationWindow):
         active = status.active_exit_node
         self.exit_revealer.set_reveal_child(active is not None)
         if active:
+            state = "Exit node" if active.online else "Exit node offline"
             prefix = flag(active.country_code)
             self.active_exit_label.set_text(
-                f"{prefix}  Exit node · {active.label}" if prefix else f"Exit node · {active.label}"
+                f"{prefix}  {state} · {active.label}" if prefix else f"{state} · {active.label}"
             )
+            if active.online:
+                self.exit_strip.remove_css_class("offline")
+            else:
+                self.exit_strip.add_css_class("offline")
         if active is None:
             self.direct_button.add_css_class("active")
         else:

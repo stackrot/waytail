@@ -124,6 +124,10 @@ Add the state styling to Waybar's stylesheet:
     background-image: url("/home/USER/.config/waybar/waytail/tailscale-exit.svg");
 }
 
+#custom-waytail.exit-node-offline {
+    background-image: url("/home/USER/.config/waybar/waytail/tailscale-exit-offline.svg");
+}
+
 #custom-waytail.disconnected {
     background-image: url("/home/USER/.config/waybar/waytail/tailscale-disconnected.svg");
 }
@@ -132,6 +136,8 @@ Add the state styling to Waybar's stylesheet:
     background-image: url("/home/USER/.config/waybar/waytail/tailscale-error.svg");
 }
 ```
+
+Tailscale keeps an exit node selected after it goes offline, so that state has its own class and icon. Keep the `exit-node-offline` rule below the `exit-node` one, as the module carries both classes.
 
 Replace `/home/USER/.config` with the effective `${XDG_CONFIG_HOME:-$HOME/.config}` path; GTK CSS does not expand shell variables or `~`. Complete examples are in [`examples/waybar`](examples/waybar). Restart Waybar after merging the configuration.
 

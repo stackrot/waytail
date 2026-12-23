@@ -41,7 +41,7 @@ cp -R -- "$project_dir"/{LICENSE,NOTICE,README.md,pyproject.toml,waytail} "$sour
 "$venv_dir/bin/python" -I -m pip install --no-index --no-build-isolation \
     --check-build-dependencies --no-deps --upgrade "$source_dir"
 "$venv_dir/bin/python" -I -c "from waytail.panel import WaytailApplication"
-for state in connected disconnected error exit; do
+for state in connected disconnected error exit exit-offline; do
     install -Dm0644 "$project_dir/waytail/resources/tailscale-$state.svg" \
         "$icon_dir/tailscale-$state.svg"
 done

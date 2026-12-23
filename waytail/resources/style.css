@@ -41,6 +41,12 @@ window.waytail {
   border-radius: 8px;
 }
 
+.active-exit.offline {
+  color: @error_color;
+  background: alpha(@error_color, 0.12);
+  border-color: alpha(@error_color, 0.45);
+}
+
 stackswitcher button {
   min-width: 140px;
 }

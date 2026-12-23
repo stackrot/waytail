@@ -11,6 +11,10 @@
     background-image: url("/home/USER/.config/waybar/waytail/tailscale-exit.svg");
 }
 
+#custom-waytail.exit-node-offline {
+    background-image: url("/home/USER/.config/waybar/waytail/tailscale-exit-offline.svg");
+}
+
 #custom-waytail.disconnected {
     background-image: url("/home/USER/.config/waybar/waytail/tailscale-disconnected.svg");
 }

@@ -420,6 +420,22 @@ class PanelTests(unittest.TestCase):
             self.window.exits_list.get_row_at_index(index).get_child().emit("clicked")
         action.assert_called_once_with(panel.set_exit_node, unavailable.ip)
 
+    def test_exit_strip_warns_only_while_the_exit_node_is_offline(self) -> None:
+        active = self.window.status.active_exit_node
+        for online, text in (
+            (False, "Exit node offline · London, United Kingdom"),
+            (True, "Exit node · London, United Kingdom"),
+        ):
+            with self.subTest(online=online):
+                self.window.status = replace(
+                    self.window.status, active_exit_node=replace(active, online=online)
+                )
+
+                self.window._render()
+
+                self.assertIn(text, self.window.active_exit_label.get_text())
+                self.assertEqual(self.window.exit_strip.has_css_class("offline"), not online)
+
     def test_expansion_is_forgotten_when_device_disappears(self) -> None:
         status = self.window.status
         self.window.devices_list.get_row_at_index(0).get_child().set_expanded(True)

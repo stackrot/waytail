@@ -358,9 +358,15 @@ def waybar_payload() -> dict[str, Any]:
             connection += f" · {html.escape(status.self_node.ip)}"
         lines.append(connection)
         lines.append(f"{online}/{len(status.devices)} devices online")
-        if status.active_exit_node:
+        exit_node = status.active_exit_node
+        if exit_node:
             classes.append("exit-node")
-            lines.append(f"Exit node · {html.escape(status.active_exit_node.label)}")
+            line = f"Exit node · {html.escape(exit_node.label)}"
+            if not exit_node.online:
+                # It stays selected, so the bar must not look healthy.
+                classes.append("exit-node-offline")
+                line += " (offline)"
+            lines.append(line)
     else:
         lines.append(f"Disconnected · {html.escape(status.backend_state)}")
 

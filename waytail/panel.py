@@ -68,6 +68,13 @@ def _rows(box: Gtk.ListBox) -> list[Gtk.ListBoxRow]:
     return rows
 
 
+def _status_dot() -> Gtk.Box:
+    # Left to fill the row, the dot would stretch into a pill.
+    dot = Gtk.Box(valign=Gtk.Align.CENTER)
+    dot.add_css_class("status-dot")
+    return dot
+
+
 def _set_status_dot(dot: Gtk.Box, online: bool) -> None:
     dot.remove_css_class("offline" if online else "online")
     dot.add_css_class("online" if online else "offline")
@@ -115,8 +122,7 @@ class _DeviceRow(Gtk.ListBoxRow):
         self.expander = Gtk.Expander()
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.dot = Gtk.Box()
-        self.dot.add_css_class("status-dot")
+        self.dot = _status_dot()
         header.append(self.dot)
         self.icon = Gtk.Image()
         header.append(self.icon)
@@ -181,8 +187,7 @@ class _ExitRow(Gtk.ListBoxRow):
         line.append(self.city)
         self.count = _label("", "subtle")
         line.append(self.count)
-        self.dot = Gtk.Box()
-        self.dot.add_css_class("status-dot")
+        self.dot = _status_dot()
         line.append(self.dot)
         self.check = Gtk.Image.new_from_icon_name("object-select-symbolic")
         line.append(self.check)

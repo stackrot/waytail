@@ -478,6 +478,26 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual(details.get_child_at(0, 3).get_text(), label)
                 self.assertEqual(details.get_child_at(1, 3).get_text(), value)
 
+    def test_status_dots_stay_round_in_taller_rows(self) -> None:
+        self.window.stack.set_transition_type(panel.Gtk.StackTransitionType.NONE)
+        for page, rows in (
+            ("devices", self.window.devices_list),
+            ("exits", self.window.exits_list),
+        ):
+            with self.subTest(page=page):
+                self.window.stack.set_visible_child_name(page)
+                width, height = (
+                    self.window.measure(orientation, -1)[1]
+                    for orientation in (
+                        panel.Gtk.Orientation.HORIZONTAL,
+                        panel.Gtk.Orientation.VERTICAL,
+                    )
+                )
+                self.window.content.allocate(width, height, -1, None)
+                dot = rows.get_row_at_index(0).dot
+
+                self.assertEqual((dot.get_width(), dot.get_height()), (8, 8))
+
     def test_copy_button_puts_the_device_address_on_the_clipboard(self) -> None:
         device = self.window.status.devices[0]
         details = self.window.devices_list.get_row_at_index(0).get_child().get_child()

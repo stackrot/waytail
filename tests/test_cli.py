@@ -45,7 +45,7 @@ class CliTests(unittest.TestCase):
             set(status),
             {
                 "backend_state", "self_node", "devices", "exit_nodes",
-                "active_exit_node", "health",
+                "active_exit_node", "health", "lan_access",
             },
         )
         self.assertEqual(

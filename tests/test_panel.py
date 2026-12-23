@@ -53,7 +53,7 @@ class LifecycleTests(unittest.TestCase):
             patch.object(panel, "Gtk4LayerShell"),
             patch.object(panel.GLib, "timeout_add_seconds"),
             patch.object(panel.subprocess, "run", side_effect=OSError("hyprctl is missing")),
-            patch.object(panel, "load_status", self.load_status),
+            patch.object(panel, "load_full_status", self.load_status),
             patch.object(panel, "refresh_waybar", self.refresh_waybar),
         ):
             patcher.start()
@@ -342,7 +342,7 @@ class PanelTests(unittest.TestCase):
 
         self.window._run_action(backend.disconnect)
 
-        self.executor.submit.assert_called_once_with(panel.load_status)
+        self.executor.submit.assert_called_once_with(panel.load_full_status)
         self.assertFalse(self.window.connection_button.get_sensitive())
 
     def test_refresh_preserves_expansion_when_devices_move_or_change(self) -> None:
@@ -446,6 +446,42 @@ class PanelTests(unittest.TestCase):
 
                 self.assertEqual(self.window.health.get_text(), text)
                 self.assertEqual(self.window.health.get_visible(), bool(text))
+
+    def test_lan_switch_shows_the_setting_without_changing_it(self) -> None:
+        for allowed in (True, False, None):
+            with self.subTest(allowed=allowed):
+                self.window.status = replace(self.window.status, lan_access=allowed)
+
+                self.window._render()
+
+                self.assertEqual(self.window.lan_row.get_visible(), allowed is not None)
+                self.assertEqual(self.window.lan_switch.get_active(), bool(allowed))
+        self.executor.submit.assert_not_called()
+
+    def test_lan_switch_changes_the_setting_and_returns_on_failure(self) -> None:
+        self.window.status = replace(self.window.status, lan_access=False)
+        self.window._render()
+
+        self.window.lan_switch.set_active(True)
+
+        self.executor.submit.assert_called_once_with(
+            panel._apply, backend.set_lan_access, True
+        )
+        self.assertFalse(self.window.lan_switch.get_sensitive())
+        self.task.set_exception(backend.WaytailError("Access denied"))
+        self.window._finish_action(self.task)
+        self.assertFalse(self.window.lan_switch.get_active())
+        self.assertTrue(self.window.lan_switch.get_sensitive())
+
+    def test_lan_switch_returns_when_the_waybar_signal_is_bad(self) -> None:
+        self.window.status = replace(self.window.status, lan_access=False)
+        self.window._render()
+
+        with patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "abc"}):
+            self.window.lan_switch.set_active(True)
+
+        self.executor.submit.assert_not_called()
+        self.assertFalse(self.window.lan_switch.get_active())
 
     def test_expansion_is_forgotten_when_device_disappears(self) -> None:
         status = self.window.status

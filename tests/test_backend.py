@@ -407,6 +407,36 @@ class StatusTests(unittest.TestCase):
         run.assert_called_once_with("set", "--exit-node=100.64.0.3", timeout=60)
 
     @patch("waytail.backend.run_tailscale")
+    def test_full_status_reads_the_lan_access_setting(self, run) -> None:
+        for reply, expected in (
+            ('{"exit-node-allow-lan-access": true}', True),
+            ('{"exit-node-allow-lan-access": false}', False),
+            ('{"exit-node-allow-lan-access": "yes"}', None),
+            ("[]", None),
+            ("not JSON", None),
+            (backend.WaytailError("unknown subcommand: get"), None),
+        ):
+            with self.subTest(reply=reply):
+                run.side_effect = [json.dumps(status_data()), reply]
+
+                self.assertIs(backend.load_full_status().lan_access, expected)
+
+        run.assert_called_with("get", "--json", "exit-node-allow-lan-access")
+
+    @patch("waytail.backend.run_tailscale")
+    def test_lan_access_is_set_explicitly_either_way(self, run) -> None:
+        backend.set_lan_access(True)
+        backend.set_lan_access(False)
+
+        self.assertEqual(
+            run.call_args_list,
+            [
+                call("set", "--exit-node-allow-lan-access=true", timeout=60),
+                call("set", "--exit-node-allow-lan-access=false", timeout=60),
+            ],
+        )
+
+    @patch("waytail.backend.run_tailscale")
     def test_disconnect_and_clear_exit_run_the_expected_commands(self, run) -> None:
         backend.disconnect()
         backend.clear_exit_node()

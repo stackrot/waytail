@@ -19,6 +19,7 @@ class WaytailError(RuntimeError):
 # Waybar hides a custom module whose text is empty. The icon is a CSS
 # background, so a zero-width space keeps the module on the bar.
 _WAYBAR_ANCHOR = "\u200b"
+_LAN_SETTING = "exit-node-allow-lan-access"
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +78,8 @@ class TailnetStatus:
     exit_nodes: tuple[ExitNode, ...]
     active_exit_node: ExitNode | None
     health: tuple[str, ...]
+    # None when it hasn't been read: see load_full_status.
+    lan_access: bool | None = None
 
     @property
     def running(self) -> bool:
@@ -343,6 +346,22 @@ def load_status() -> TailnetStatus:
     )
 
 
+def _lan_access() -> bool | None:
+    # Older Tailscale versions have no "get" command. Everything else works
+    # there, so the setting is left unknown rather than failing the status.
+    try:
+        settings = json.loads(run_tailscale("get", "--json", _LAN_SETTING))
+    except (WaytailError, json.JSONDecodeError):
+        return None
+    value = _mapping(settings).get(_LAN_SETTING)
+    return value if isinstance(value, bool) else None
+
+
+def load_full_status() -> TailnetStatus:
+    # The setting takes a second command, so the Waybar poll does without it.
+    return replace(load_status(), lan_access=_lan_access())
+
+
 def waybar_payload() -> dict[str, Any]:
     try:
         status = load_status()
@@ -411,6 +430,10 @@ def set_exit_node(ip: str) -> None:
 
 def clear_exit_node() -> None:
     run_tailscale("set", "--exit-node=", timeout=60)
+
+
+def set_lan_access(allowed: bool) -> None:
+    run_tailscale("set", f"--{_LAN_SETTING}={str(allowed).lower()}", timeout=60)
 
 
 def waybar_signal() -> int:

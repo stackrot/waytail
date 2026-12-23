@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 
-from gi.repository import Gdk, Gio, GLib, Gtk, Gtk4LayerShell
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Gtk4LayerShell
 
 from .backend import (
     Device,
@@ -30,9 +30,10 @@ from .backend import (
     disconnect,
     flag,
     format_bytes,
-    load_status,
+    load_full_status,
     refresh_waybar,
     set_exit_node,
+    set_lan_access,
     waybar_signal,
 )
 
@@ -90,7 +91,7 @@ def _os_icon(os_name: str) -> str:
     }.get(os_name.lower(), "network-server-symbolic")
 
 
-def _apply(operation: Callable[..., None], *args: str) -> None:
+def _apply(operation: Callable[..., None], *args: Any) -> None:
     # Runs on the worker. Signalling Waybar from here, not from the main
     # loop, keeps the bar right when the panel closes before the change
     # lands. _run_action has already checked the signal offset.
@@ -374,6 +375,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
             "clicked", lambda _button: self._run_action(clear_exit_node)
         )
         exits_box.append(self.direct_button)
+        exits_box.append(self._build_lan_row())
 
         self.exits_list = Gtk.ListBox()
         self.exits_list.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -395,6 +397,20 @@ class WaytailWindow(Gtk.ApplicationWindow):
         switcher.set_halign(Gtk.Align.CENTER)
         self.content.append(switcher)
         self.content.append(self.stack)
+
+    def _build_lan_row(self) -> Gtk.Box:
+        self.lan_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.lan_row.set_tooltip_text(
+            "Reach printers, NAS boxes and other local devices while an exit node is on"
+        )
+        name = _label("Local network access")
+        name.set_hexpand(True)
+        self.lan_row.append(name)
+        self.lan_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.lan_handler = self.lan_switch.connect("notify::active", self._toggle_lan)
+        self.lan_row.append(self.lan_switch)
+        self.lan_row.set_visible(False)
+        return self.lan_row
 
     def present_panel(self) -> None:
         self._move_to_active_monitor()
@@ -465,7 +481,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         if self.busy or self.get_application() is None:
             return
         self._set_busy(True)
-        future = self.executor.submit(load_status)
+        future = self.executor.submit(load_full_status)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_refresh, task))
 
     def _finish_refresh(self, future: Future[TailnetStatus]) -> bool:
@@ -517,12 +533,21 @@ class WaytailWindow(Gtk.ApplicationWindow):
         else:
             self.direct_button.remove_css_class("active")
 
+        self._render_lan()
         self._render_devices(status.devices)
         self._render_exits(status.exit_nodes)
         page = self.stack.get_page(self.devices_page)
         page.set_title(f"Devices ({len(status.devices)})")
         self._update_controls()
         self._resize_lists()
+
+    def _render_lan(self) -> None:
+        # Also puts the switch back when a change it asked for fails: GTK
+        # moves it on the click.
+        allowed = self.status.lan_access if self.status is not None else None
+        self.lan_row.set_visible(allowed is not None)
+        with self.lan_switch.handler_block(self.lan_handler):
+            self.lan_switch.set_active(bool(allowed))
 
     def _render_devices(self, devices: tuple[Device, ...]) -> None:
         if _update_rows(self.devices_list, _DeviceRow, devices, _device_key):
@@ -557,13 +582,14 @@ class WaytailWindow(Gtk.ApplicationWindow):
         else:
             self._run_action(set_exit_node, exit_node.ip)
 
-    def _run_action(self, operation: Callable[..., None], *args: str) -> None:
+    def _run_action(self, operation: Callable[..., None], *args: Any) -> None:
         if self.busy:
             return
         try:
             # Reject a bad signal offset before changing anything.
             waybar_signal()
         except WaytailError as error:
+            self._render_lan()
             self._show_error(str(error))
             return
         self._set_busy(True)
@@ -575,6 +601,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         try:
             future.result()
         except Exception as error:
+            self._render_lan()
             self._show_failure(error)
             return GLib.SOURCE_REMOVE
         self.refresh()
@@ -601,9 +628,13 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.connection_button.set_sensitive(not self.busy)
         self.refresh_button.set_sensitive(not self.busy)
         self.exits_list.set_sensitive(not self.busy)
+        self.lan_switch.set_sensitive(not self.busy)
         active = self.status is not None and self.status.active_exit_node is not None
         self.clear_exit_button.set_sensitive(active and not self.busy)
         self.direct_button.set_sensitive(active and not self.busy)
+
+    def _toggle_lan(self, switch: Gtk.Switch, _property: GObject.ParamSpec) -> None:
+        self._run_action(set_lan_access, switch.get_active())
 
     def _toggle_connection(self, _button: Gtk.Button) -> None:
         if self.status and self.status.running:

@@ -11,7 +11,7 @@ from .backend import (
     clear_exit_node,
     connect,
     disconnect,
-    load_status,
+    load_full_status,
     refresh_waybar,
     set_exit_node,
     waybar_payload,
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "panel":
             return _run_panel()
         if args.command == "status":
-            print(json.dumps(asdict(load_status()), indent=2, ensure_ascii=False))
+            print(json.dumps(asdict(load_full_status()), indent=2, ensure_ascii=False))
             return 0
         # Reject a bad signal offset before changing anything.
         waybar_signal()

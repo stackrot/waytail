@@ -67,7 +67,7 @@ and gtk4-layer-shell, which the Install section of `README.md` covers.
 python -m pip install ruff
 ruff check .
 python -m unittest discover -v
-shellcheck scripts/install.sh
+shellcheck PKGBUILD
 python -m pip wheel --no-deps --wheel-dir dist .
 ```
 
@@ -84,8 +84,8 @@ python -m coverage report
 ```
 
 CI runs the lint, unit tests and wheel build on Python 3.11 and 3.15. On
-Arch Linux it runs the full suite with GTK, then the installer and the
-installed command.
+Arch Linux it runs the full suite with GTK, then builds and
+installs the package and runs the installed command.
 
 ## Security issues
 

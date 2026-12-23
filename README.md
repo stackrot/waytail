@@ -61,10 +61,20 @@ Python 3.11 or newer is supported. The runtime deliberately expects `hyprctl` an
 
 ## Install
 
-On Arch Linux or CachyOS:
+On Arch Linux or CachyOS, build and install the package from source:
 
 ```bash
-sudo pacman -S --needed hyprland python python-gobject python-setuptools gtk4 gtk4-layer-shell tailscale waybar
+sudo pacman -S --needed base-devel git
+git clone https://github.com/stackrot/waytail.git
+cd waytail
+makepkg -si
+```
+
+`makepkg` installs the dependencies, including Tailscale, Hyprland and Waybar. The package downloads nothing else and doesn't edit your Hyprland or Waybar configuration. Remove it with `sudo pacman -R waytail`.
+
+Then connect Tailscale and let your desktop user control it:
+
+```bash
 sudo systemctl enable --now tailscaled
 sudo tailscale up
 sudo tailscale set --operator="$USER"
@@ -72,17 +82,20 @@ sudo tailscale set --operator="$USER"
 
 Run the operator command from your normal desktop user's shell. It allows that user to connect, disconnect and select exit nodes without running Waytail as root. See [Tailscale's operator permission documentation](https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission).
 
-Install Waytail from source:
+To upgrade, run `git pull` and then `makepkg -sif`. Waytail keeps working after a Python minor-version upgrade, such as 3.14 to 3.15, but starts a little slower until you rebuild it.
+
+### Moving from the install script
+
+Waytail 1.1.1 and earlier installed into your home directory. After installing the package:
+
+1. Point Waybar at the package. Use `waytail` for the commands and `/usr/share/waytail/` for the icons, as in the examples below.
+2. Restart Waybar.
+3. Delete the old copy, which would otherwise be found first:
 
 ```bash
-git clone https://github.com/stackrot/waytail.git
-cd waytail
-./scripts/install.sh
+rm ~/.local/bin/waytail
+rm -r ~/.local/share/waytail ~/.config/waybar/waytail
 ```
-
-The installer creates a system-site-enabled virtual environment under `${XDG_DATA_HOME:-$HOME/.local/share}/waytail`, links `waytail` into `${XDG_BIN_HOME:-$HOME/.local/bin}`, and installs the state icons under `${XDG_CONFIG_HOME:-$HOME/.config}/waybar/waytail`. It does not edit Hyprland or Waybar configuration.
-
-The installer works offline. It builds the package with your distribution's setuptools and downloads nothing from PyPI. Run it again after a Python minor-version upgrade, such as 3.14 to 3.15: the virtual environment keeps Waytail under the old version's directory, so `waytail` fails to import until it is reinstalled.
 
 Validate the installation:
 
@@ -115,32 +128,32 @@ Add the state styling to Waybar's stylesheet:
 #custom-waytail {
     min-width: 16px;
     padding: 0 8px;
-    background-image: url("/home/USER/.config/waybar/waytail/tailscale-connected.svg");
+    background-image: url("/usr/share/waytail/tailscale-connected.svg");
     background-position: center;
     background-repeat: no-repeat;
     background-size: 16px 16px;
 }
 
 #custom-waytail.exit-node {
-    background-image: url("/home/USER/.config/waybar/waytail/tailscale-exit.svg");
+    background-image: url("/usr/share/waytail/tailscale-exit.svg");
 }
 
 #custom-waytail.exit-node-offline {
-    background-image: url("/home/USER/.config/waybar/waytail/tailscale-exit-offline.svg");
+    background-image: url("/usr/share/waytail/tailscale-exit-offline.svg");
 }
 
 #custom-waytail.disconnected {
-    background-image: url("/home/USER/.config/waybar/waytail/tailscale-disconnected.svg");
+    background-image: url("/usr/share/waytail/tailscale-disconnected.svg");
 }
 
 #custom-waytail.error {
-    background-image: url("/home/USER/.config/waybar/waytail/tailscale-error.svg");
+    background-image: url("/usr/share/waytail/tailscale-error.svg");
 }
 ```
 
 Tailscale keeps an exit node selected after it goes offline, so that state has its own class and icon. Keep the `exit-node-offline` rule below the `exit-node` one, as the module carries both classes.
 
-Replace `/home/USER/.config` with the effective `${XDG_CONFIG_HOME:-$HOME/.config}` path; GTK CSS does not expand shell variables or `~`. Complete examples are in [`examples/waybar`](examples/waybar). Restart Waybar after merging the configuration.
+Complete examples are in [`examples/waybar`](examples/waybar), and the package installs them under `/usr/share/doc/waytail/examples`. Restart Waybar after merging the configuration.
 
 ## Appearance
 
@@ -192,7 +205,8 @@ Waytail resumes authenticated connections. If sign-in is required, run `tailscal
 | `waytail/_layer_shell.py` | Loads gtk4-layer-shell ahead of GTK |
 | `waytail/resources` | Panel theme and icons |
 | `examples` | Hyprland and Waybar integration |
-| `scripts/install.sh` | Isolated user installation |
+| `PKGBUILD` | Arch package |
+| `bin/waytail` | Launcher the package installs |
 | `tests` | Backend, CLI and panel regression coverage |
 
 ## Security
@@ -206,10 +220,10 @@ The Waybar tooltip and panel expose local tailnet hostnames, addresses and traff
 ```bash
 python -m unittest discover -v
 ruff check .
-shellcheck scripts/install.sh
+shellcheck PKGBUILD
 ```
 
-CI runs the backend and CLI suite on Python 3.11 and 3.15, lints the repository, and builds the wheel. An Arch Linux job runs the full suite with GTK in a virtual display and enforces 90% coverage, including branches. These panel tests use real GTK widgets and mock network actions and layer-shell calls; compositor integration is exercised on a live Hyprland session. The same job then runs `scripts/install.sh` with stub `hyprctl` and `tailscale` executables and checks the installed command.
+CI runs the backend and CLI suite on Python 3.11 and 3.15, lints the repository, and builds the wheel. An Arch Linux job runs the full suite with GTK in a virtual display and enforces 90% coverage, including branches. These panel tests use real GTK widgets and mock network actions and layer-shell calls; compositor integration is exercised on a live Hyprland session. The same job then builds the package, installs it with its dependencies and checks the installed command.
 
 Panel tests are skipped locally if GTK dependencies or a display are unavailable. Set `WAYTAIL_REQUIRE_GTK_TESTS=1` to require them. The lifecycle tests open a real window and only run with that variable set, so use it with the virtual display below rather than on your desktop. With `python-coverage`, `xorg-server-xvfb` and `xorg-xauth` installed, run the full suite in a virtual display:
 

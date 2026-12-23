@@ -1,0 +1,11 @@
+#!/usr/bin/python -I
+import sys
+
+
+# Kept out of site-packages, which moves with each Python minor version.
+sys.path.insert(0, "/usr/lib/waytail")
+
+from waytail.cli import main
+
+
+sys.exit(main())

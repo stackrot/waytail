@@ -6,3 +6,6 @@ build/
 dist/
 *.egg-info/
 .coverage
+/pkg/
+/src/
+*.pkg.tar.*

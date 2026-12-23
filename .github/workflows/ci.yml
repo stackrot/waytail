@@ -61,25 +61,24 @@ jobs:
       - name: Install GTK test dependencies
         run: >-
           pacman -Syu --noconfirm --needed git python python-gobject
-          python-setuptools gtk4-layer-shell xorg-server-xvfb xorg-xauth dbus
-          python-coverage shellcheck
+          gtk4-layer-shell xorg-server-xvfb xorg-xauth dbus python-coverage
+          shellcheck fakeroot debugedit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: shellcheck scripts/install.sh
+      - run: shellcheck PKGBUILD
       - name: Run tests with GTK in a virtual display
         run: xvfb-run -a dbus-run-session -- python -m coverage run -m unittest discover -v
       - run: python -m coverage report
-      - name: Install with stub executables and run the installed command
+      - name: Build the package, install it and run the installed command
         run: |
-          install -m 0755 /dev/null /usr/bin/hyprctl
-          install -m 0755 /dev/null /usr/bin/tailscale
-          # Neither modules in the current directory nor an old build may
-          # reach the install.
-          mkdir -p build/lib/waytail decoy
-          touch build/lib/waytail/stale.py
-          echo 'raise SystemExit("the installer ran a decoy")' | tee decoy/venv.py decoy/pip.py
-          (cd decoy && ../scripts/install.sh)
-          package=$(echo "$HOME"/.local/share/waytail/venv/lib/python3*/site-packages/waytail)
-          test ! -e "$package/stale.py"
-          ls "$package"/resources/{style.css,fallback.css,tailscale-symbolic.svg}
-          "$HOME/.local/bin/waytail" --version
-          "$HOME/.local/bin/waytail" waybar | grep -F '"alt": "error"'
+          useradd builder
+          chown -R builder .
+          # makepkg refuses to run as root. pacman resolves the dependencies.
+          runuser -u builder -- makepkg --nodeps
+          pacman -U --noconfirm waytail-*.pkg.tar.zst
+          # Modules in the current directory may not shadow the installed ones.
+          mkdir decoy
+          echo 'raise SystemExit("the command ran a decoy")' | tee decoy/waytail.py decoy/json.py
+          cd decoy
+          waytail --version
+          waytail waybar | grep -F '"alt": "error"'
+          python -I -c 'import sys; sys.path.insert(0, "/usr/lib/waytail"); import waytail.panel'

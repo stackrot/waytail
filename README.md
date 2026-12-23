@@ -63,7 +63,7 @@ Python 3.11 or newer is supported. The runtime deliberately expects `hyprctl` an
 On Arch Linux or CachyOS:
 
 ```bash
-sudo pacman -S --needed hyprland python python-gobject gtk4 gtk4-layer-shell tailscale waybar
+sudo pacman -S --needed hyprland python python-gobject python-setuptools gtk4 gtk4-layer-shell tailscale waybar
 sudo systemctl enable --now tailscaled
 sudo tailscale up
 sudo tailscale set --operator="$USER"
@@ -81,7 +81,7 @@ cd waytail
 
 The installer creates a system-site-enabled virtual environment under `${XDG_DATA_HOME:-$HOME/.local/share}/waytail`, links `waytail` into `${XDG_BIN_HOME:-$HOME/.local/bin}`, and installs the state icons under `${XDG_CONFIG_HOME:-$HOME/.config}/waybar/waytail`. It does not edit Hyprland or Waybar configuration.
 
-The installer needs network access, because pip fetches setuptools to build the package. Run it again after a Python minor-version upgrade, such as 3.14 to 3.15: the virtual environment keeps Waytail under the old version's directory, so `waytail` fails to import until it is reinstalled.
+The installer works offline. It builds the package with your distribution's setuptools and downloads nothing from PyPI. Run it again after a Python minor-version upgrade, such as 3.14 to 3.15: the virtual environment keeps Waytail under the old version's directory, so `waytail` fails to import until it is reinstalled.
 
 Validate the installation:
 

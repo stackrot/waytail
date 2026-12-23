@@ -61,8 +61,8 @@ jobs:
       - name: Install GTK test dependencies
         run: >-
           pacman -Syu --noconfirm --needed git python python-gobject
-          gtk4-layer-shell xorg-server-xvfb xorg-xauth dbus python-coverage
-          shellcheck
+          python-setuptools gtk4-layer-shell xorg-server-xvfb xorg-xauth dbus
+          python-coverage shellcheck
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck scripts/install.sh
       - name: Run tests with GTK in a virtual display

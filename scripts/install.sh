@@ -29,9 +29,15 @@ if [[ -e "$executable" && ! -L "$executable" ]]; then
     exit 1
 fi
 
+# setuptools packages whatever an earlier build left in build/, including
+# modules since removed, so build from a clean copy.
+source_dir=$(mktemp -d)
+trap 'rm -rf -- "$source_dir"' EXIT
+cp -R -- "$project_dir"/{LICENSE,NOTICE,README.md,pyproject.toml,waytail} "$source_dir"
+
 # -I keeps modules in the current directory from shadowing venv and pip.
 "$python_bin" -I -m venv --system-site-packages "$venv_dir"
-"$venv_dir/bin/python" -I -m pip install --disable-pip-version-check --no-deps --upgrade "$project_dir"
+"$venv_dir/bin/python" -I -m pip install --disable-pip-version-check --no-deps --upgrade "$source_dir"
 "$venv_dir/bin/python" -I -c "from waytail.panel import WaytailApplication"
 for state in connected disconnected error exit; do
     install -Dm0644 "$project_dir/waytail/resources/tailscale-$state.svg" \

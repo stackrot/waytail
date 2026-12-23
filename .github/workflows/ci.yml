@@ -72,11 +72,14 @@ jobs:
         run: |
           install -m 0755 /dev/null /usr/bin/hyprctl
           install -m 0755 /dev/null /usr/bin/tailscale
-          # Modules in the current directory may not reach the install.
-          mkdir decoy
+          # Neither modules in the current directory nor an old build may
+          # reach the install.
+          mkdir -p build/lib/waytail decoy
+          touch build/lib/waytail/stale.py
           echo 'raise SystemExit("the installer ran a decoy")' | tee decoy/venv.py decoy/pip.py
           (cd decoy && ../scripts/install.sh)
-          resources=$(echo "$HOME"/.local/share/waytail/venv/lib/python3*/site-packages/waytail/resources)
-          ls "$resources/style.css" "$resources/fallback.css" "$resources/tailscale-symbolic.svg"
+          package=$(echo "$HOME"/.local/share/waytail/venv/lib/python3*/site-packages/waytail)
+          test ! -e "$package/stale.py"
+          ls "$package"/resources/{style.css,fallback.css,tailscale-symbolic.svg}
           "$HOME/.local/bin/waytail" --version
           "$HOME/.local/bin/waytail" waybar | grep -F '"alt": "error"'

@@ -520,6 +520,17 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(window.recent, (key,))
         self.assertIn(key, {node.key for node in self.window.status.exit_nodes})
 
+    def test_long_messages_wrap_instead_of_widening_the_panel(self) -> None:
+        horizontal = panel.Gtk.Orientation.HORIZONTAL
+        width = self.window.measure(horizontal, -1)[1]
+        message = "The relay server could not be reached and might be unavailable. " * 4
+
+        self.window._show_error(message)
+        self.window.status = replace(self.window.status, health=(message,))
+        self.window._render()
+
+        self.assertEqual(self.window.measure(horizontal, -1)[1], width)
+
     def test_best_available_needs_an_online_exit_node(self) -> None:
         exits = self.window.status.exit_nodes
         offline = tuple(replace(node, online=False) for node in exits)

@@ -58,6 +58,15 @@ def _label(text: str = "", css: str | None = None, wrap: bool = False) -> Gtk.La
     return widget
 
 
+def _banner(css: str) -> Gtk.Label:
+    banner = _label("", css, True)
+    # The window takes its content's natural width, so an unlimited message
+    # would widen the whole panel. Below its width, the text fills and wraps.
+    banner.set_max_width_chars(50)
+    banner.set_visible(False)
+    return banner
+
+
 def _clear(box: Gtk.ListBox) -> None:
     row = box.get_row_at_index(0)
     while row is not None:
@@ -328,11 +337,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
         header.append(close_button)
 
         self.content.append(header)
-        self.error = _label("", "error", True)
-        self.error.set_visible(False)
+        self.error = _banner("error")
         self.content.append(self.error)
-        self.health = _label("", "warning", True)
-        self.health.set_visible(False)
+        self.health = _banner("warning")
         self.content.append(self.health)
 
     def _build_exit_strip(self) -> None:

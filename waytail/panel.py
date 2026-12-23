@@ -34,6 +34,7 @@ from .backend import (
     refresh_waybar,
     set_exit_node,
     set_lan_access,
+    set_suggested_exit_node,
     waybar_signal,
 )
 
@@ -369,12 +370,22 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.exit_search.connect("search-changed", self._search_changed)
         exits_box.append(self.exit_search)
 
-        self.direct_button = Gtk.Button(label="Direct connection (no exit node)")
+        choices = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=8, homogeneous=True
+        )
+        self.best_button = Gtk.Button(label="Best available")
+        self.best_button.set_tooltip_text("Use the exit node Tailscale suggests")
+        self.best_button.connect(
+            "clicked", lambda _button: self._run_action(set_suggested_exit_node)
+        )
+        choices.append(self.best_button)
+        self.direct_button = Gtk.Button(label="Direct (no exit node)")
         self.direct_button.add_css_class("direct")
         self.direct_button.connect(
             "clicked", lambda _button: self._run_action(clear_exit_node)
         )
-        exits_box.append(self.direct_button)
+        choices.append(self.direct_button)
+        exits_box.append(choices)
         exits_box.append(self._build_lan_row())
 
         self.exits_list = Gtk.ListBox()
@@ -629,6 +640,8 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.refresh_button.set_sensitive(not self.busy)
         self.exits_list.set_sensitive(not self.busy)
         self.lan_switch.set_sensitive(not self.busy)
+        available = self.status is not None and any(node.online for node in self.status.exit_nodes)
+        self.best_button.set_sensitive(available and not self.busy)
         active = self.status is not None and self.status.active_exit_node is not None
         self.clear_exit_button.set_sensitive(active and not self.busy)
         self.direct_button.set_sensitive(active and not self.busy)

@@ -407,6 +407,39 @@ class StatusTests(unittest.TestCase):
         run.assert_called_once_with("set", "--exit-node=100.64.0.3", timeout=60)
 
     @patch("waytail.backend.run_tailscale")
+    def test_suggested_exit_node_is_selected(self, run) -> None:
+        # Both replies are what Tailscale 1.106.6 prints.
+        run.return_value = (
+            "Suggested exit node: exita.lab.internal.\n"
+            "To accept this suggestion, use `tailscale set --exit-node=exita.lab.internal.`.\n"
+        )
+
+        backend.set_suggested_exit_node()
+
+        self.assertEqual(
+            run.call_args_list,
+            [
+                call("exit-node", "suggest"),
+                call("set", "--exit-node=exita.lab.internal.", timeout=60),
+            ],
+        )
+
+    @patch("waytail.backend.run_tailscale")
+    def test_missing_suggestion_changes_nothing(self, run) -> None:
+        for reply, message in (
+            ("No exit node suggestion is available.\n", "No exit node suggestion is available."),
+            ("", "Tailscale has no exit node to suggest."),
+        ):
+            with self.subTest(reply=reply):
+                run.reset_mock()
+                run.return_value = reply
+
+                with self.assertRaisesRegex(backend.WaytailError, message):
+                    backend.set_suggested_exit_node()
+
+                run.assert_called_once_with("exit-node", "suggest")
+
+    @patch("waytail.backend.run_tailscale")
     def test_full_status_reads_the_lan_access_setting(self, run) -> None:
         for reply, expected in (
             ('{"exit-node-allow-lan-access": true}', True),

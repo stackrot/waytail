@@ -428,6 +428,15 @@ def set_exit_node(ip: str) -> None:
     run_tailscale("set", f"--exit-node={ip}", timeout=60)
 
 
+def set_suggested_exit_node() -> None:
+    output = run_tailscale("exit-node", "suggest")
+    match = re.search(r"^Suggested exit node: (\S+)", output, re.MULTILINE)
+    if match is None:
+        # With nothing to suggest, Tailscale says so and still exits 0.
+        raise WaytailError(output.strip() or "Tailscale has no exit node to suggest.")
+    set_exit_node(match[1])
+
+
 def clear_exit_node() -> None:
     run_tailscale("set", "--exit-node=", timeout=60)
 

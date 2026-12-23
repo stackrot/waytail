@@ -447,6 +447,24 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual(self.window.health.get_text(), text)
                 self.assertEqual(self.window.health.get_visible(), bool(text))
 
+    def test_best_available_needs_an_online_exit_node(self) -> None:
+        exits = self.window.status.exit_nodes
+        offline = tuple(replace(node, online=False) for node in exits)
+        for nodes, usable in ((exits, True), (offline, False), ((), False)):
+            with self.subTest(nodes=len(nodes), usable=usable):
+                self.window.status = replace(self.window.status, exit_nodes=nodes)
+                self.window._render()
+                self.assertEqual(self.window.best_button.get_sensitive(), usable)
+        self.window.status = replace(self.window.status, exit_nodes=exits)
+        self.window._render()
+
+        self.window.best_button.emit("clicked")
+
+        self.executor.submit.assert_called_once_with(
+            panel._apply, backend.set_suggested_exit_node
+        )
+        self.assertFalse(self.window.best_button.get_sensitive())
+
     def test_lan_switch_shows_the_setting_without_changing_it(self) -> None:
         for allowed in (True, False, None):
             with self.subTest(allowed=allowed):

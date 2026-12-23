@@ -144,6 +144,20 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(json.loads(output.getvalue()), {"text": "", "class": ["connected"]})
 
+    @patch("waytail.cli.waybar_payload", return_value={"text": "", "class": ["connected"]})
+    def test_waybar_poll_does_not_build_the_parser(self, _payload) -> None:
+        output = io.StringIO()
+
+        with (
+            patch.object(sys, "argv", ["waytail", "waybar"]),
+            patch.object(cli, "parser") as parser,
+            redirect_stdout(output),
+        ):
+            self.assertEqual(cli.main(), 0)
+
+        parser.assert_not_called()
+        self.assertEqual(json.loads(output.getvalue())["class"], ["connected"])
+
     @patch("waytail.cli.refresh_waybar")
     @patch("waytail.cli.clear_exit_node")
     def test_mutation_refreshes_waybar(self, clear, refresh) -> None:

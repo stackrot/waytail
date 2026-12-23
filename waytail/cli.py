@@ -44,7 +44,13 @@ def _run_panel() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    arguments = sys.argv[1:] if argv is None else argv
+    # Waybar polls this all day, and building the parser costs more than
+    # parsing the status does.
+    if arguments == ["waybar"]:
+        args = argparse.Namespace(command="waybar")
+    else:
+        args = parser().parse_args(arguments)
     if args.command == "waybar":
         print(json.dumps(waybar_payload(), ensure_ascii=False))
         return 0

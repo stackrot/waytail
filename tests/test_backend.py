@@ -116,7 +116,7 @@ class StatusTests(unittest.TestCase):
     def test_malformed_optional_fields_do_not_break_status(self, run) -> None:
         for data in (
             {"Self": [], "Peer": ["bad"]},
-            {"Self": "bad", "Peer": {"bad": None}, "ExitNodeStatus": "bad"},
+            {"Self": "bad", "Peer": {"bad": None}, "ExitNodeStatus": "bad", "Health": "bad"},
         ):
             with self.subTest(data=data):
                 run.return_value = json.dumps(data)
@@ -124,6 +124,7 @@ class StatusTests(unittest.TestCase):
                 self.assertEqual(status.backend_state, "Unknown")
                 self.assertEqual(status.devices, ())
                 self.assertEqual(status.self_node.ips, ())
+                self.assertEqual(status.health, ())
 
     @patch("waytail.backend.run_tailscale")
     def test_invalid_counters_fall_back_to_zero(self, run) -> None:
@@ -332,6 +333,24 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(payload["class"], ["connected", "exit-node", "exit-node-offline"])
         self.assertEqual(payload["alt"], "exit-node-offline")
         self.assertIn("Exit node · London, United Kingdom (offline)", payload["tooltip"])
+
+    @patch("waytail.backend.run_tailscale")
+    def test_waybar_lists_health_warnings_only_while_connected(self, run) -> None:
+        for state, message, shown in (
+            ("Running", "Some peers <advertise> routes", "⚠ Some peers &lt;advertise&gt; routes"),
+            ("Stopped", "Tailscale is stopped.", None),
+        ):
+            with self.subTest(state=state):
+                data = status_data()
+                data.update(BackendState=state, Health=[message])
+                run.return_value = json.dumps(data)
+
+                tooltip = backend.waybar_payload()["tooltip"]
+
+                if shown:
+                    self.assertEqual(tooltip.splitlines()[-1], shown)
+                else:
+                    self.assertNotIn(message, tooltip)
 
     @patch("waytail.backend.run_tailscale")
     def test_waybar_does_not_show_exit_routing_while_stopped(self, run) -> None:

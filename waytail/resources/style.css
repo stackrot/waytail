@@ -34,6 +34,14 @@ window.waytail {
   border-radius: 8px;
 }
 
+.warning {
+  padding: 8px 10px;
+  color: @warning_color;
+  background: alpha(@warning_color, 0.12);
+  border: 1px solid alpha(@warning_color, 0.45);
+  border-radius: 8px;
+}
+
 .active-exit {
   padding: 8px 10px;
   background: alpha(@success_color, 0.12);

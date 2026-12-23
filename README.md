@@ -38,6 +38,7 @@ flowchart LR
 | Area | Behaviour |
 |---|---|
 | Waybar | Tailscale status icon, connection tooltip, dynamic state classes and immediate refresh after actions |
+| Warnings | A separate icon while the selected exit node is offline, and Tailscale's health warnings in the tooltip and panel |
 | Devices | Online state, addresses, DNS, OS, traffic totals and direct, DERP or peer-relay path |
 | Exit nodes | Tailnet nodes and geographically grouped provider nodes with search, active state and direct-mode reset |
 | Panel | GTK4 layer-shell overlay on the focused Hyprland monitor, sized to the visible tab with bounded scrolling |

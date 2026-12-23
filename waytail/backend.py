@@ -76,6 +76,7 @@ class TailnetStatus:
     devices: tuple[Device, ...]
     exit_nodes: tuple[ExitNode, ...]
     active_exit_node: ExitNode | None
+    health: tuple[str, ...]
 
     @property
     def running(self) -> bool:
@@ -86,11 +87,14 @@ def _text(value: Any) -> str:
     return str(value or "").strip()
 
 
-def _ips(node: dict[str, Any]) -> tuple[str, ...]:
-    values = node.get("TailscaleIPs") or []
+def _texts(values: Any) -> tuple[str, ...]:
     if not isinstance(values, list):
         return ()
-    return tuple(ip for item in values if (ip := _text(item)))
+    return tuple(text for item in values if (text := _text(item)))
+
+
+def _ips(node: dict[str, Any]) -> tuple[str, ...]:
+    return _texts(node.get("TailscaleIPs"))
 
 
 def _first_ip(node: dict[str, Any]) -> str:
@@ -335,6 +339,7 @@ def load_status() -> TailnetStatus:
         devices=tuple(devices),
         exit_nodes=tuple(exit_nodes),
         active_exit_node=active_exit,
+        health=_texts(data.get("Health")),
     )
 
 
@@ -367,6 +372,8 @@ def waybar_payload() -> dict[str, Any]:
                 classes.append("exit-node-offline")
                 line += " (offline)"
             lines.append(line)
+        # While disconnected, health only repeats that Tailscale is stopped.
+        lines.extend(f"⚠ {html.escape(message)}" for message in status.health)
     else:
         lines.append(f"Disconnected · {html.escape(status.backend_state)}")
 

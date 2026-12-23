@@ -321,6 +321,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.error = _label("", "error", True)
         self.error.set_visible(False)
         self.content.append(self.error)
+        self.health = _label("", "warning", True)
+        self.health.set_visible(False)
+        self.content.append(self.health)
 
     def _build_exit_strip(self) -> None:
         self.exit_revealer = Gtk.Revealer()
@@ -492,6 +495,10 @@ class WaytailWindow(Gtk.ApplicationWindow):
             connection = status.backend_state
         self.connection.set_text(connection)
         self.connection_button.set_label("Disconnect" if status.running else "Connect")
+        # While disconnected, health only repeats that Tailscale is stopped.
+        health = status.health if status.running else ()
+        self.health.set_text("\n".join(health))
+        self.health.set_visible(bool(health))
 
         active = status.active_exit_node
         self.exit_revealer.set_reveal_child(active is not None)

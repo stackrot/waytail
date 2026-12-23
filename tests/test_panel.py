@@ -436,6 +436,17 @@ class PanelTests(unittest.TestCase):
                 self.assertIn(text, self.window.active_exit_label.get_text())
                 self.assertEqual(self.window.exit_strip.has_css_class("offline"), not online)
 
+    def test_health_warnings_show_only_while_connected(self) -> None:
+        status = replace(self.window.status, health=("DNS is broken", "Relay is down"))
+        for state, text in (("Running", "DNS is broken\nRelay is down"), ("Stopped", "")):
+            with self.subTest(state=state):
+                self.window.status = replace(status, backend_state=state)
+
+                self.window._render()
+
+                self.assertEqual(self.window.health.get_text(), text)
+                self.assertEqual(self.window.health.get_visible(), bool(text))
+
     def test_expansion_is_forgotten_when_device_disappears(self) -> None:
         status = self.window.status
         self.window.devices_list.get_row_at_index(0).get_child().set_expanded(True)

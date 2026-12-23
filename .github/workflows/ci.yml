@@ -72,7 +72,10 @@ jobs:
         run: |
           install -m 0755 /dev/null /usr/bin/hyprctl
           install -m 0755 /dev/null /usr/bin/tailscale
-          ./scripts/install.sh
+          # Modules in the current directory may not reach the install.
+          mkdir decoy
+          echo 'raise SystemExit("the installer ran a decoy")' | tee decoy/venv.py decoy/pip.py
+          (cd decoy && ../scripts/install.sh)
           resources=$(echo "$HOME"/.local/share/waytail/venv/lib/python3*/site-packages/waytail/resources)
           ls "$resources/style.css" "$resources/fallback.css" "$resources/tailscale-symbolic.svg"
           "$HOME/.local/bin/waytail" --version

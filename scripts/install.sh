@@ -29,8 +29,9 @@ if [[ -e "$executable" && ! -L "$executable" ]]; then
     exit 1
 fi
 
-"$python_bin" -m venv --system-site-packages "$venv_dir"
-"$venv_dir/bin/python" -m pip install --disable-pip-version-check --no-deps --upgrade "$project_dir"
+# -I keeps modules in the current directory from shadowing venv and pip.
+"$python_bin" -I -m venv --system-site-packages "$venv_dir"
+"$venv_dir/bin/python" -I -m pip install --disable-pip-version-check --no-deps --upgrade "$project_dir"
 "$venv_dir/bin/python" -I -c "from waytail.panel import WaytailApplication"
 for state in connected disconnected error exit; do
     install -Dm0644 "$project_dir/waytail/resources/tailscale-$state.svg" \

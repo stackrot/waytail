@@ -37,12 +37,16 @@ from .backend import (
     set_suggested_exit_node,
     waybar_signal,
 )
+from .recent import recent_exits, remember_exit
 
 
 RESOURCE_ROOT = Path(__file__).with_name("resources")
 # Logical pixels. The panel is also held to three quarters of the monitor.
 MAX_PANEL_HEIGHT = 680
 MAX_LIST_HEIGHT = 480
+RECENT_SECTION = "Recent"
+# A shorter list than this is quicker to read than a repeat of its entries.
+MIN_EXITS_FOR_RECENT = 10
 
 
 def _label(text: str = "", css: str | None = None, wrap: bool = False) -> Gtk.Label:
@@ -176,8 +180,11 @@ class _DeviceRow(Gtk.ListBoxRow):
 
 
 class _ExitRow(Gtk.ListBoxRow):
-    def __init__(self, exit_node: ExitNode, select: Callable[[ExitNode], None]) -> None:
+    def __init__(
+        self, section: str, exit_node: ExitNode, select: Callable[[ExitNode], None]
+    ) -> None:
         super().__init__()
+        self.section = section
         self.exit_node = exit_node
         self.button = Gtk.Button()
         self.button.add_css_class("exit-row")
@@ -196,22 +203,19 @@ class _ExitRow(Gtk.ListBoxRow):
         self.button.set_child(line)
         self.button.connect("clicked", lambda _button: select(self.exit_node))
         self.set_child(self.button)
-        self.update(exit_node)
+        self.update((section, exit_node))
 
     @property
-    def key(self) -> str:
-        return self.exit_node.key
-
-    @property
-    def country(self) -> str:
-        return self.exit_node.country
+    def key(self) -> tuple[str, str]:
+        return self.section, self.exit_node.key
 
     @property
     def search(self) -> str:
         node = self.exit_node
         return f"{node.country} {node.city} {node.hostname}".casefold()
 
-    def update(self, exit_node: ExitNode) -> None:
+    def update(self, entry: tuple[str, ExitNode]) -> None:
+        self.section, exit_node = entry
         self.exit_node = exit_node
         self.button.set_sensitive(exit_node.online or exit_node.active)
         if exit_node.active:
@@ -221,7 +225,9 @@ class _ExitRow(Gtk.ListBoxRow):
         country_flag = flag(exit_node.country_code)
         self.flag.set_text(country_flag)
         self.flag.set_visible(bool(country_flag))
-        self.city.set_text(exit_node.city or exit_node.hostname)
+        # Outside its country's section, a city needs the country named.
+        recent = self.section == RECENT_SECTION
+        self.city.set_text(exit_node.label if recent else exit_node.city or exit_node.hostname)
         self.count.set_text(f"{exit_node.count} servers")
         self.count.set_visible(exit_node.count > 1)
         _set_status_dot(self.dot, exit_node.online)
@@ -232,7 +238,7 @@ def _update_rows(
     box: Gtk.ListBox,
     row_type: type[_DeviceRow | _ExitRow],
     items: tuple[Any, ...],
-    key: Callable[[Any], str],
+    key: Callable[[Any], str | tuple[str, str]],
 ) -> bool:
     # Updates the rows in place if they show the same entries in the same order.
     rows = _rows(box)
@@ -254,6 +260,8 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.busy = False
         self.held_focus: Gtk.Widget | None = None
         self.search_text = ""
+        # Read once, so rows don't move under the pointer after each choice.
+        self.recent = recent_exits()
         self.height_limit = MAX_PANEL_HEIGHT
         self.set_title("Waytail")
         self.add_css_class("waytail")
@@ -530,6 +538,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         active = status.active_exit_node
         self.exit_revealer.set_reveal_child(active is not None)
         if active:
+            remember_exit(active.key)
             state = "Exit node" if active.online else "Exit node offline"
             prefix = flag(active.country_code)
             self.active_exit_label.set_text(
@@ -579,11 +588,23 @@ class WaytailWindow(Gtk.ApplicationWindow):
             row.expander.set_expanded(row.key in expanded)
             self.devices_list.append(row)
 
+    def _recent_nodes(self, exits: tuple[ExitNode, ...]) -> list[ExitNode]:
+        if len(exits) < MIN_EXITS_FOR_RECENT:
+            return []
+        nodes = {node.key: node for node in exits}
+        return [nodes[key] for key in self.recent if key in nodes]
+
     def _render_exits(self, exits: tuple[ExitNode, ...]) -> None:
-        if not _update_rows(self.exits_list, _ExitRow, exits, lambda node: node.key):
+        entries = (
+            *((RECENT_SECTION, node) for node in self._recent_nodes(exits)),
+            *((node.country, node) for node in exits),
+        )
+        if not _update_rows(
+            self.exits_list, _ExitRow, entries, lambda entry: (entry[0], entry[1].key)
+        ):
             _clear(self.exits_list)
-            for exit_node in exits:
-                self.exits_list.append(_ExitRow(exit_node, self._select_exit))
+            for section, exit_node in entries:
+                self.exits_list.append(_ExitRow(section, exit_node, self._select_exit))
         self.exits_list.invalidate_filter()
         self.exits_list.invalidate_headers()
 
@@ -665,14 +686,17 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.exits_list.invalidate_headers()
 
     def _filter_exit(self, row: _ExitRow) -> bool:
-        return not self.search_text or self.search_text in row.search
+        if not self.search_text:
+            return True
+        # Search the full list only, so a recent match isn't shown twice.
+        return row.section != RECENT_SECTION and self.search_text in row.search
 
     def _header_exit(self, row: _ExitRow, before: _ExitRow | None) -> None:
-        previous_country = before.country if before is not None else None
-        if row.country == previous_country:
+        previous_section = before.section if before is not None else None
+        if row.section == previous_section:
             row.set_header(None)
             return
-        header = _label(row.country, "country")
+        header = _label(row.section, "country")
         row.set_header(header)
 
     def _show_failure(self, error: Exception) -> None:

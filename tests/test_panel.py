@@ -34,6 +34,16 @@ def require_display() -> None:
     raise unittest.SkipTest("A GTK display is required")
 
 
+def use_temporary_state(test: unittest.TestCase) -> None:
+    # Rendering an active exit node records it, which must not reach the
+    # home directory of whoever runs the tests.
+    directory = TemporaryDirectory()
+    test.addCleanup(directory.cleanup)
+    patcher = patch.dict(os.environ, {"XDG_STATE_HOME": directory.name})
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
 @unittest.skipIf(panel is None, "GTK4 and gtk4-layer-shell are required")
 class LifecycleTests(unittest.TestCase):
     @classmethod
@@ -45,6 +55,7 @@ class LifecycleTests(unittest.TestCase):
         require_display()
 
     def setUp(self) -> None:
+        use_temporary_state(self)
         with patch("waytail.backend.run_tailscale", return_value=json.dumps(status_data())):
             status = backend.load_status()
         self.load_status = Mock(return_value=status)
@@ -155,6 +166,7 @@ class PanelTests(unittest.TestCase):
         cls.application.register(None)
 
     def setUp(self) -> None:
+        use_temporary_state(self)
         for patcher in (
             patch.object(panel, "Gtk4LayerShell"),
             patch.object(panel.GLib, "timeout_add_seconds"),
@@ -446,6 +458,67 @@ class PanelTests(unittest.TestCase):
 
                 self.assertEqual(self.window.health.get_text(), text)
                 self.assertEqual(self.window.health.get_visible(), bool(text))
+
+    def show_many_exits(self, recent: tuple[str, ...], count: int = 12) -> None:
+        # Opens the exit list as a new panel would find it.
+        node = replace(self.window.status.exit_nodes[0], active=False, online=True)
+        exits = tuple(
+            replace(node, key=f"exit-{i}", city=f"City {i:02}", ip=f"100.64.1.{i}")
+            for i in range(count)
+        )
+        self.window.recent = recent
+        self.window.status = replace(
+            self.window.status, exit_nodes=exits, active_exit_node=None
+        )
+        self.window._render()
+
+    def shown_exits(self) -> list[tuple[str, str]]:
+        return [
+            (row.section, row.exit_node.key)
+            for row in panel._rows(self.window.exits_list)
+            if self.window._filter_exit(row)
+        ]
+
+    def test_recent_exits_lead_the_full_list(self) -> None:
+        self.show_many_exits(("exit-7", "gone", "exit-2"))
+
+        rows = panel._rows(self.window.exits_list)
+        self.assertEqual(self.shown_exits()[:2], [("Recent", "exit-7"), ("Recent", "exit-2")])
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(rows[0].get_header().get_text(), "Recent")
+        self.assertIsNone(rows[1].get_header())
+        country = rows[2].exit_node.country
+        self.assertEqual(rows[2].get_header().get_text(), country)
+        self.assertEqual(rows[0].city.get_text(), f"City 07, {country}")
+        self.assertEqual(rows[2].city.get_text(), "City 00")
+        rows[0].button.emit("clicked")
+        self.executor.submit.assert_called_once_with(
+            panel._apply, backend.set_exit_node, "100.64.1.7"
+        )
+
+    def test_searching_shows_a_recent_exit_once(self) -> None:
+        self.show_many_exits(("exit-7",))
+        search = Mock()
+        search.get_text.return_value = "city 07"
+
+        self.window._search_changed(search)
+
+        self.assertEqual([key for _section, key in self.shown_exits()], ["exit-7"])
+
+    def test_short_exit_lists_have_no_recent_section(self) -> None:
+        self.show_many_exits(("exit-2",), count=5)
+
+        self.assertNotIn("Recent", {section for section, _key in self.shown_exits()})
+
+    def test_active_exit_is_remembered_for_the_next_panel_only(self) -> None:
+        self.assertEqual(self.window.recent, ())
+        key = self.window.status.active_exit_node.key
+
+        window = panel.WaytailWindow(self.application, self.executor)
+        self.addCleanup(window.destroy)
+
+        self.assertEqual(window.recent, (key,))
+        self.assertIn(key, {node.key for node in self.window.status.exit_nodes})
 
     def test_best_available_needs_an_online_exit_node(self) -> None:
         exits = self.window.status.exit_nodes

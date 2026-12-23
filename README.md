@@ -40,7 +40,7 @@ flowchart LR
 | Waybar | Tailscale status icon, connection tooltip, dynamic state classes and immediate refresh after actions |
 | Warnings | A separate icon while the selected exit node is offline, and Tailscale's health warnings in the tooltip and panel |
 | Devices | Online state, addresses, DNS, OS, traffic totals and direct, DERP or peer-relay path |
-| Exit nodes | Tailnet nodes and geographically grouped provider nodes with search, active state, direct-mode reset, a "Best available" button that takes Tailscale's suggestion and a switch for local network access |
+| Exit nodes | Tailnet nodes and geographically grouped provider nodes with your last three choices on top, search, active state, direct-mode reset, a "Best available" button that takes Tailscale's suggestion and a switch for local network access |
 | Panel | GTK4 layer-shell overlay on the focused Hyprland monitor, sized to the visible tab with bounded scrolling |
 | Theme | Follows your GTK theme automatically, with Catppuccin Mocha fallback colours |
 | Runtime | No Waytail daemon, shell command execution or systemd unit dependency |
@@ -187,6 +187,7 @@ Waytail resumes authenticated connections. If sign-in is required, run `tailscal
 |---|---|
 | `waytail/backend.py` | Tailscale JSON model, commands and Waybar payload |
 | `waytail/panel.py` | GTK4 device and exit-node interface |
+| `waytail/recent.py` | Remembers recent exit nodes |
 | `waytail/cli.py` | Command-line entry point |
 | `waytail/_layer_shell.py` | Loads gtk4-layer-shell ahead of GTK |
 | `waytail/resources` | Panel theme and icons |
@@ -198,7 +199,7 @@ Waytail resumes authenticated connections. If sign-in is required, run `tailscal
 
 Waytail does not invoke a shell, retain credentials or talk to the Tailscale API directly. Every network mutation is an argument-vector call to the local Tailscale CLI and remains subject to tailscaled's local permissions and tailnet policy. Selecting an exit node does not enable LAN access implicitly: that setting changes only when you use its switch in the panel.
 
-The Waybar tooltip and panel expose local tailnet hostnames, addresses and traffic counters on the desktop; no status data is written to disk by Waytail.
+The Waybar tooltip and panel expose local tailnet hostnames, addresses and traffic counters on the desktop. The only thing Waytail writes to disk is your last three exit node choices, in `${XDG_STATE_HOME:-$HOME/.local/state}/waytail/recent-exits.json`.
 
 ## Development
 

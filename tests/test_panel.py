@@ -796,6 +796,18 @@ class PanelTests(unittest.TestCase):
 
         close.assert_called_once_with()
 
+    def test_escape_clears_the_search_before_closing_the_panel(self) -> None:
+        self.window.exit_search.set_text("london")
+
+        with patch.object(self.window, "close") as close:
+            self.window.exit_search.emit("stop-search")
+            self.assertEqual(self.window.exit_search.get_text(), "")
+            close.assert_not_called()
+
+            self.window.exit_search.emit("stop-search")
+
+        close.assert_called_once_with()
+
     def test_connection_button_uses_latest_connection_state(self) -> None:
         with patch.object(self.window, "_run_action") as action:
             self.window.connection_button.emit("clicked")

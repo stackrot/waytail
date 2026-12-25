@@ -386,6 +386,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
         exits_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.exit_search = Gtk.SearchEntry(placeholder_text="Filter by country or city…")
         self.exit_search.connect("search-changed", self._search_changed)
+        self.exit_search.connect("stop-search", self._stop_search)
         exits_box.append(self.exit_search)
 
         choices = Gtk.Box(
@@ -713,6 +714,13 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.search_text = search.get_text().strip().casefold()
         self.exits_list.invalidate_filter()
         self.exits_list.invalidate_headers()
+
+    def _stop_search(self, search: Gtk.SearchEntry) -> None:
+        # The entry takes Escape for itself, so _on_key never sees it.
+        if search.get_text():
+            search.set_text("")
+        else:
+            self.close()
 
     def _filter_exit(self, row: _ExitRow) -> bool:
         if not self.search_text:

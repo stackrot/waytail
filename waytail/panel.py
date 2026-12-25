@@ -267,6 +267,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.executor = executor
         self.status: TailnetStatus | None = None
         self.busy = False
+        # A failed action's message outlives the background refresh, which
+        # would otherwise clear it within seconds.
+        self.action_failed = False
         self.held_focus: Gtk.Widget | None = None
         self.search_text = ""
         # Read once, so rows don't move under the pointer after each choice.
@@ -323,7 +326,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
 
         self.refresh_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
         self.refresh_button.set_tooltip_text("Refresh")
-        self.refresh_button.connect("clicked", lambda _button: self.refresh())
+        self.refresh_button.connect("clicked", self._refresh_clicked)
         header.append(self.refresh_button)
 
         self.connection_button = Gtk.Button(label="Connect")
@@ -510,6 +513,10 @@ class WaytailWindow(Gtk.ApplicationWindow):
         future = self.executor.submit(load_full_status)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_refresh, task))
 
+    def _refresh_clicked(self, _button: Gtk.Button) -> None:
+        self.action_failed = False
+        self.refresh()
+
     def _finish_refresh(self, future: Future[TailnetStatus]) -> bool:
         self._set_busy(False)
         try:
@@ -520,7 +527,8 @@ class WaytailWindow(Gtk.ApplicationWindow):
                 self.connection.set_text("Status unavailable")
             self._show_failure(error)
             return GLib.SOURCE_REMOVE
-        self._show_error("")
+        if not self.action_failed:
+            self._show_error("")
         self._render()
         return GLib.SOURCE_REMOVE
 
@@ -632,8 +640,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
             waybar_signal()
         except WaytailError as error:
             self._render_lan()
-            self._show_error(str(error))
+            self._show_error(str(error), action=True)
             return
+        self.action_failed = False
         self._set_busy(True)
         future = self.executor.submit(_apply, operation, *args)
         future.add_done_callback(lambda task: GLib.idle_add(self._finish_action, task))
@@ -644,7 +653,7 @@ class WaytailWindow(Gtk.ApplicationWindow):
             future.result()
         except Exception as error:
             self._render_lan()
-            self._show_failure(error)
+            self._show_failure(error, action=True)
             return GLib.SOURCE_REMOVE
         self.refresh()
         return GLib.SOURCE_REMOVE
@@ -711,14 +720,17 @@ class WaytailWindow(Gtk.ApplicationWindow):
         header = _label(row.section, "country")
         row.set_header(header)
 
-    def _show_failure(self, error: Exception) -> None:
+    def _show_failure(self, error: Exception, action: bool = False) -> None:
         # Only WaytailError is an expected failure. Anything else is a bug,
         # and the banner alone would not say where it came from.
         if not isinstance(error, WaytailError):
             traceback.print_exception(error)
-        self._show_error(str(error))
+        # A background refresh that fails doesn't hide a failed action.
+        if action or not self.action_failed:
+            self._show_error(str(error), action)
 
-    def _show_error(self, message: str) -> None:
+    def _show_error(self, message: str, action: bool = False) -> None:
+        self.action_failed = action
         self.error.set_text(message)
         self.error.set_visible(bool(message))
         self._resize_lists()

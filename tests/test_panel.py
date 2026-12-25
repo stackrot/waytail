@@ -229,6 +229,67 @@ class PanelTests(unittest.TestCase):
         self.window.clear_exit_button.emit("clicked")
         self.assertEqual(self.executor.submit.call_count, 2)
 
+    def fail_action(self) -> None:
+        self.window._run_action(backend.connect)
+        self.task.set_exception(backend.WaytailError("Access denied"))
+        self.window._finish_action(self.task)
+
+    def complete_refresh(self) -> None:
+        # Finishes the refresh that the last submitted task stands for.
+        self.task.set_result(self.window.status)
+        self.window._finish_refresh(self.task)
+
+    def next_task(self) -> None:
+        self.task = Future()
+        self.executor.submit.return_value = self.task
+
+    def test_failed_action_stays_reported_through_background_refreshes(self) -> None:
+        self.fail_action()
+
+        for _ in range(2):
+            self.next_task()
+            self.window._scheduled_refresh()
+            self.complete_refresh()
+
+            self.assertEqual(self.window.error.get_text(), "Access denied")
+            self.assertTrue(self.window.error.get_visible())
+
+    def test_failed_background_refresh_keeps_a_failed_action(self) -> None:
+        self.fail_action()
+        self.next_task()
+        self.window._scheduled_refresh()
+        self.task.set_exception(backend.WaytailError("Daemon unavailable"))
+
+        self.window._finish_refresh(self.task)
+
+        self.assertEqual(self.window.error.get_text(), "Access denied")
+        self.next_task()
+        self.window._scheduled_refresh()
+        self.complete_refresh()
+        self.assertEqual(self.window.error.get_text(), "Access denied")
+
+    def test_manual_refresh_clears_a_failed_action(self) -> None:
+        self.fail_action()
+        self.next_task()
+
+        self.window.refresh_button.emit("clicked")
+        self.complete_refresh()
+
+        self.assertFalse(self.window.error.get_visible())
+
+    def test_successful_action_clears_the_one_that_failed(self) -> None:
+        self.fail_action()
+        self.next_task()
+        self.window._run_action(backend.connect)
+        action = self.task
+        action.set_result(None)
+        self.next_task()
+
+        self.window._finish_action(action)
+        self.complete_refresh()
+
+        self.assertFalse(self.window.error.get_visible())
+
     def test_bad_waybar_signal_is_reported_before_the_action(self) -> None:
         with patch.dict(os.environ, {"WAYTAIL_WAYBAR_SIGNAL": "abc"}):
             self.window._run_action(backend.clear_exit_node)
@@ -238,6 +299,9 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(
             self.window.error.get_text(), "WAYTAIL_WAYBAR_SIGNAL must be an integer"
         )
+        self.window._scheduled_refresh()
+        self.complete_refresh()
+        self.assertTrue(self.window.error.get_visible())
 
     def test_failed_refresh_after_action_restores_controls(self) -> None:
         self.window._run_action(backend.clear_exit_node)
@@ -296,7 +360,10 @@ class PanelTests(unittest.TestCase):
             (KeyError("Peer"), "KeyError: 'Peer'"),
         ):
             for start, finish in (
-                (self.window.refresh, self.window._finish_refresh),
+                (
+                    lambda: self.window.refresh_button.emit("clicked"),
+                    self.window._finish_refresh,
+                ),
                 (lambda: self.window._run_action(backend.disconnect), self.window._finish_action),
             ):
                 with self.subTest(error=error, finish=finish.__name__):

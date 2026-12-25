@@ -545,7 +545,10 @@ class WaytailWindow(Gtk.ApplicationWindow):
         active = status.active_exit_node
         self.exit_revealer.set_reveal_child(active is not None)
         if active:
-            remember_exit(active.key)
+            # A node that has left the tailnet can't be chosen again, so it
+            # shouldn't take a place in the list.
+            if active.online:
+                remember_exit(active.key)
             state = "Exit node" if active.online else "Exit node offline"
             prefix = flag(active.country_code)
             self.active_exit_label.set_text(
@@ -672,7 +675,9 @@ class WaytailWindow(Gtk.ApplicationWindow):
         self.best_button.set_sensitive(available and not self.busy)
         active = self.status is not None and self.status.active_exit_node is not None
         self.clear_exit_button.set_sensitive(active and not self.busy)
-        self.direct_button.set_sensitive(active and not self.busy)
+        # Usable even when no exit node is known: clearing one that Waytail
+        # can't see is what brings the internet back.
+        self.direct_button.set_sensitive(self.status is not None and not self.busy)
 
     def _toggle_lan(self, switch: Gtk.Switch, _property: GObject.ParamSpec) -> None:
         self._run_action(set_lan_access, switch.get_active())

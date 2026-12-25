@@ -287,7 +287,7 @@ class StatusTests(unittest.TestCase):
         data["Peer"] = {}
         data["ExitNodeStatus"] = {
             "ID": "missing-exit",
-            "Online": False,
+            "Online": True,
             "TailscaleIPs": ["100.64.0.9/32", "fd7a:115c:a1e0::9/128"],
         }
         run.return_value = json.dumps(data)
@@ -298,6 +298,56 @@ class StatusTests(unittest.TestCase):
         self.assertFalse(status.active_exit_node.online)
         self.assertIn(status.active_exit_node, status.exit_nodes)
         self.assertIn("exit-node", backend.waybar_payload()["class"])
+
+    @patch("waytail.backend.run_tailscale")
+    def test_exit_node_removed_from_the_tailnet_is_offline(self, run) -> None:
+        data = status_data()
+        del data["Peer"]["london-a"]
+        for prefs, label in (
+            ({"ExitNodeID": "nGone1CNTRL", "ExitNodeIP": ""}, "nGone1CNTRL"),
+            ({"ExitNodeID": "", "ExitNodeIP": "100.64.0.9"}, "100.64.0.9"),
+        ):
+            with self.subTest(prefs=prefs):
+                run.side_effect = [json.dumps(data), json.dumps(prefs)] * 2
+
+                status = backend.load_status()
+
+                self.assertEqual(status.active_exit_node.label, label)
+                self.assertFalse(status.active_exit_node.online)
+                self.assertIn(status.active_exit_node, status.exit_nodes)
+                payload = backend.waybar_payload()
+                self.assertEqual(payload["alt"], "exit-node-offline")
+                self.assertIn(f"Exit node · {label} (offline)", payload["tooltip"])
+        run.assert_called_with("debug", "prefs")
+
+    @patch("waytail.backend.run_tailscale")
+    def test_no_exit_node_is_reported_without_a_preference_for_one(self, run) -> None:
+        data = status_data()
+        del data["Peer"]["london-a"]
+        for prefs in (
+            '{"ExitNodeID": "", "ExitNodeIP": ""}',
+            "[]",
+            "not JSON",
+            backend.WaytailError("unknown subcommand"),
+        ):
+            with self.subTest(prefs=prefs):
+                run.side_effect = [json.dumps(data), prefs]
+
+                self.assertIsNone(backend.load_status().active_exit_node)
+
+    @patch("waytail.backend.run_tailscale")
+    def test_preferences_are_read_only_when_status_names_no_exit(self, run) -> None:
+        stopped = status_data()
+        del stopped["Peer"]["london-a"]
+        stopped["BackendState"] = "Stopped"
+        for data in (status_data(), stopped):
+            with self.subTest(state=data["BackendState"]):
+                run.reset_mock()
+                run.return_value = json.dumps(data)
+
+                backend.load_status()
+
+                run.assert_called_once_with("status", "--json")
 
     @patch("waytail.backend.load_status")
     def test_waybar_payload_escapes_errors(self, load) -> None:

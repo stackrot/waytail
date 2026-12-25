@@ -520,6 +520,15 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(window.recent, (key,))
         self.assertIn(key, {node.key for node in self.window.status.exit_nodes})
 
+    def test_offline_exit_is_not_remembered(self) -> None:
+        active = self.window.status.active_exit_node
+        gone = replace(active, key="peer|nGone1CNTRL", online=False)
+        self.window.status = replace(self.window.status, active_exit_node=gone)
+
+        self.window._render()
+
+        self.assertEqual(panel.recent_exits(), (active.key,))
+
     def test_long_messages_wrap_instead_of_widening_the_panel(self) -> None:
         horizontal = panel.Gtk.Orientation.HORIZONTAL
         width = self.window.measure(horizontal, -1)[1]
@@ -595,6 +604,17 @@ class PanelTests(unittest.TestCase):
         self.window._render()
 
         self.assertFalse(self.window.devices_list.get_row_at_index(0).get_child().get_expanded())
+
+    def test_direct_stays_usable_when_no_exit_node_is_known(self) -> None:
+        self.window.status = replace(self.window.status, active_exit_node=None)
+        self.window._render()
+
+        self.assertTrue(self.window.direct_button.has_css_class("active"))
+        self.assertTrue(self.window.direct_button.get_sensitive())
+        self.window.direct_button.emit("clicked")
+
+        self.executor.submit.assert_called_once_with(panel._apply, backend.clear_exit_node)
+        self.assertFalse(self.window.direct_button.get_sensitive())
 
     def test_refresh_updates_connection_state_and_clears_previous_error(self) -> None:
         self.window._show_error("Previous failure")

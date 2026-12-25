@@ -38,7 +38,7 @@ flowchart LR
 | Area | Behaviour |
 |---|---|
 | Waybar | Tailscale status icon, connection tooltip, dynamic state classes and immediate refresh after actions |
-| Warnings | A separate icon while the selected exit node is offline, and Tailscale's health warnings in the tooltip and panel |
+| Warnings | A separate icon while the selected exit node is offline or no longer in the tailnet, and Tailscale's health warnings in the tooltip and panel |
 | Devices | Online state, addresses, DNS, OS, traffic totals and direct, DERP or peer-relay path |
 | Exit nodes | Tailnet nodes and geographically grouped provider nodes with your last three choices on top, search, active state, direct-mode reset, a "Best available" button that takes Tailscale's suggestion and a switch for local network access |
 | Panel | GTK4 layer-shell overlay on the focused Hyprland monitor, sized to the visible tab with bounded scrolling |
@@ -151,7 +151,7 @@ Add the state styling to Waybar's stylesheet:
 }
 ```
 
-Tailscale keeps an exit node selected after it goes offline, so that state has its own class and icon. Keep the `exit-node-offline` rule below the `exit-node` one, as the module carries both classes.
+Tailscale keeps an exit node selected after it goes offline or leaves the tailnet, so that state has its own class and icon. Keep the `exit-node-offline` rule below the `exit-node` one, as the module carries both classes.
 
 Complete examples are in [`examples/waybar`](examples/waybar), and the package installs them under `/usr/share/doc/waytail/examples`. Restart Waybar after merging the configuration.
 

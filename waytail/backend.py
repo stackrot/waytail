@@ -290,6 +290,17 @@ def _exit_group(servers: list[ExitNode]) -> ExitNode:
     )
 
 
+def _exit_preference() -> str:
+    # Tailscale keeps blocking internet traffic for a selected exit node that
+    # has left the tailnet, but its status no longer mentions the node. Only
+    # the preferences still name it, by ID or by an address not yet resolved.
+    try:
+        prefs = _mapping(json.loads(run_tailscale("debug", "prefs")))
+    except (WaytailError, json.JSONDecodeError):
+        return ""
+    return _text(prefs.get("ExitNodeID")) or _text(prefs.get("ExitNodeIP"))
+
+
 def _unlisted_exit(raw_exit: dict[str, Any], exit_id: str) -> ExitNode:
     ip = _first_ip(raw_exit).split("/", 1)[0]
     return ExitNode(
@@ -299,7 +310,9 @@ def _unlisted_exit(raw_exit: dict[str, Any], exit_id: str) -> ExitNode:
         city="",
         hostname=ip or exit_id,
         ip=ip,
-        online=bool(raw_exit.get("Online")),
+        # Nothing can route through a node that isn't a peer, although
+        # ExitNodeStatus can still call it online just after its removal.
+        online=False,
         count=1,
         priority=-1,
         active=True,
@@ -308,6 +321,7 @@ def _unlisted_exit(raw_exit: dict[str, Any], exit_id: str) -> ExitNode:
 
 def load_status() -> TailnetStatus:
     data = _status_data()
+    backend_state = _text(data.get("BackendState")) or "Unknown"
     raw_exit = _mapping(data.get("ExitNodeStatus"))
     exit_id = _text(raw_exit.get("ID"))
     devices: list[Device] = []
@@ -331,13 +345,15 @@ def load_status() -> TailnetStatus:
 
     devices.sort(key=lambda device: (not device.online, device.hostname.casefold()))
     exit_nodes = [_exit_group(servers) for servers in groups.values()]
+    if active_exit is None and not exit_id and backend_state == "Running":
+        exit_id = _exit_preference()
     if active_exit is None and exit_id:
         active_exit = _unlisted_exit(raw_exit, exit_id)
         exit_nodes.append(active_exit)
     exit_nodes.sort(key=lambda node: (node.country.casefold(), node.city.casefold()))
 
     return TailnetStatus(
-        backend_state=_text(data.get("BackendState")) or "Unknown",
+        backend_state=backend_state,
         self_node=_self_node(_mapping(data.get("Self"))),
         devices=tuple(devices),
         exit_nodes=tuple(exit_nodes),
@@ -358,7 +374,7 @@ def _lan_access() -> bool | None:
 
 
 def load_full_status() -> TailnetStatus:
-    # The setting takes a second command, so the Waybar poll does without it.
+    # Only the panel shows the setting, so the Waybar poll skips this command.
     return replace(load_status(), lan_access=_lan_access())
 
 

@@ -174,6 +174,17 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(status.active_exit_node.priority, 0)
 
     @patch("waytail.backend.run_tailscale")
+    def test_devices_of_people_shared_with_are_left_out(self, run) -> None:
+        data = status_data()
+        data["Peer"]["sharee"] = {"ID": "sharee", "Online": True, "ShareeNode": True}
+        run.return_value = json.dumps(data)
+
+        status = backend.load_status()
+
+        self.assertNotIn("sharee", {device.id for device in status.devices})
+        self.assertIn("2/3 devices online", backend.waybar_payload()["tooltip"])
+
+    @patch("waytail.backend.run_tailscale")
     def test_devices_and_exit_nodes_are_sorted_for_display(self, run) -> None:
         data = status_data()
         data["Peer"]["device"]["HostName"] = "Zeta"

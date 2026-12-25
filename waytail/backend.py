@@ -335,6 +335,10 @@ def load_status() -> TailnetStatus:
     for raw_peer in _mapping(data.get("Peer")).values():
         if not isinstance(raw_peer, dict):
             continue
+        # Someone else's device, listed only because a node here is shared
+        # with its owner. Tailscale's own status command hides these too.
+        if raw_peer.get("ShareeNode"):
+            continue
         active = _is_selected_exit(raw_peer, exit_id)
         exit_option = bool(raw_peer.get("ExitNodeOption"))
         location = _mapping(raw_peer.get("Location"))

@@ -753,12 +753,31 @@ class PanelTests(unittest.TestCase):
     def test_copy_button_puts_the_device_address_on_the_clipboard(self) -> None:
         device = self.window.status.devices[0]
         details = self.window.devices_list.get_row_at_index(0).get_child().get_child()
-        display = Mock()
 
-        with patch.object(panel.Gdk.Display, "get_default", return_value=display):
+        with patch.object(panel.subprocess, "run") as run:
             details.get_child_at(1, 5).emit("clicked")
 
-        display.get_clipboard.return_value.set.assert_called_once_with(device.ip)
+        run.assert_called_once_with(
+            ["/usr/bin/wl-copy", "--", device.ip], check=True, timeout=3
+        )
+        self.assertFalse(self.window.error.get_visible())
+
+    def test_failed_copy_is_reported_until_one_succeeds(self) -> None:
+        for error in (
+            FileNotFoundError("wl-copy is missing"),
+            subprocess.CalledProcessError(1, "wl-copy"),
+            subprocess.TimeoutExpired("wl-copy", 3),
+        ):
+            with self.subTest(error=error):
+                with patch.object(panel.subprocess, "run", side_effect=error):
+                    self.window._copy("100.64.0.2")
+
+                self.assertIn("Could not copy the address", self.window.error.get_text())
+                self.assertTrue(self.window.error.get_visible())
+                with patch.object(panel.subprocess, "run"):
+                    self.window._copy("100.64.0.2")
+
+                self.assertFalse(self.window.error.get_visible())
 
     def test_escape_closes_the_panel(self) -> None:
         controllers = self.window.observe_controllers()

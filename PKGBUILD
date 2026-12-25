@@ -10,7 +10,7 @@ pkgdesc='Hyprland and Waybar controller for Tailscale'
 arch=(any)
 url='https://github.com/stackrot/waytail'
 license=(MIT)
-depends=(gtk4 gtk4-layer-shell hyprland python python-gobject tailscale waybar)
+depends=(gtk4 gtk4-layer-shell hyprland python python-gobject tailscale waybar wl-clipboard)
 
 package() {
 	cd "$startdir" || return

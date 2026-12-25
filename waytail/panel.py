@@ -698,8 +698,16 @@ class WaytailWindow(Gtk.ApplicationWindow):
             self._run_action(connect)
 
     def _copy(self, value: str) -> None:
-        clipboard = Gdk.Display.get_default().get_clipboard()
-        clipboard.set(value)
+        # A Wayland selection goes with the process that owns it, so GTK's own
+        # clipboard would empty when the panel closes. wl-copy leaves a process
+        # behind to serve it, which also holds any pipe open: don't capture.
+        try:
+            subprocess.run(["/usr/bin/wl-copy", "--", value], check=True, timeout=3)
+        except (OSError, subprocess.SubprocessError) as error:
+            self._show_error(f"Could not copy the address: {error}", action=True)
+            return
+        if self.action_failed:
+            self._show_error("")
 
     def _search_changed(self, search: Gtk.SearchEntry) -> None:
         self.search_text = search.get_text().strip().casefold()

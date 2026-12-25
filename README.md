@@ -29,6 +29,7 @@ flowchart LR
     C --> T["/usr/bin/tailscale"]
     P --> T
     P --> H["/usr/bin/hyprctl"]
+    P --> L["/usr/bin/wl-copy"]
     T --> D[tailscaled]
     P -->|SIGRTMIN + 8| W
 ```
@@ -56,8 +57,9 @@ flowchart LR
 | GTK4 | 4.24.1 | Panel toolkit |
 | gtk4-layer-shell | 1.3.0 | Hyprland layer surface |
 | PyGObject | 3.58.1 | Python GTK bindings |
+| wl-clipboard | 2.3.0 | Copying device addresses |
 
-Python 3.11 or newer is supported. The runtime deliberately expects `hyprctl` and `tailscale` at `/usr/bin`, and the panel requires an active Hyprland session.
+Python 3.11 or newer is supported. The runtime deliberately expects `hyprctl`, `tailscale` and `wl-copy` at `/usr/bin`, and the panel requires an active Hyprland session.
 
 ## Install
 

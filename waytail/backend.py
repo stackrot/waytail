@@ -41,6 +41,8 @@ class Device:
     ips: tuple[str, ...]
     os: str
     online: bool
+    # Tailscale has sent it something in the last couple of minutes.
+    active: bool
     cur_addr: str
     relay: str
     peer_relay: str
@@ -164,11 +166,12 @@ def relative_time(value: str) -> str:
 def connection_summary(device: Device) -> str:
     if not device.online:
         return relative_time(device.last_seen)
-    if device.cur_addr:
+    # An idle device still reports its home DERP region as its relay.
+    if device.active and device.cur_addr:
         return f"Direct · {device.cur_addr}"
-    if device.peer_relay:
+    if device.active and device.peer_relay:
         return f"Peer relay · {device.peer_relay}"
-    if device.relay:
+    if device.active and device.relay:
         return f"DERP relay · {device.relay}"
     handshake = relative_time(device.last_handshake)
     return "Idle" if handshake in ("—", "never") else f"Idle · {handshake}"
@@ -208,6 +211,7 @@ def _device(raw_peer: dict[str, Any]) -> Device:
         ips=_ips(raw_peer),
         os=_text(raw_peer.get("OS")),
         online=bool(raw_peer.get("Online")),
+        active=bool(raw_peer.get("Active")),
         cur_addr=_text(raw_peer.get("CurAddr")),
         relay=_text(raw_peer.get("Relay")),
         peer_relay=_text(raw_peer.get("PeerRelay")),

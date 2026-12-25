@@ -33,6 +33,7 @@ def status_data() -> dict[str, object]:
                 "TailscaleIPs": ["100.64.0.2"],
                 "OS": "linux",
                 "Online": True,
+                "Active": True,
                 "CurAddr": "192.0.2.2:41641",
                 "Relay": "lhr",
                 "RxBytes": 2048,
@@ -551,7 +552,7 @@ class StatusTests(unittest.TestCase):
         run.return_value = json.dumps(status_data())
         device = backend.load_status().devices[0]
         relayed = replace(device, cur_addr="")
-        idle = replace(relayed, relay="")
+        idle = replace(relayed, active=False)
         for changed, expected in (
             (device, "Direct · 192.0.2.2:41641"),
             (replace(relayed, peer_relay="198.51.100.7:443"), "Peer relay · 198.51.100.7:443"),
@@ -559,6 +560,8 @@ class StatusTests(unittest.TestCase):
             (replace(idle, last_handshake="2026-08-02T17:55:00Z"), "Idle · 5m ago"),
             (replace(idle, last_handshake="0001-01-01T00:00:00Z"), "Idle"),
             (replace(idle, last_handshake=""), "Idle"),
+            (replace(device, active=False, last_handshake=""), "Idle"),
+            (replace(idle, peer_relay="198.51.100.7:443", last_handshake=""), "Idle"),
             (replace(device, online=False, last_seen="2026-07-31T18:00:00Z"), "2d ago"),
         ):
             with self.subTest(expected=expected), patch("waytail.backend.datetime", Clock):

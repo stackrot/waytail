@@ -54,8 +54,8 @@ class CliTests(unittest.TestCase):
         self.assertEqual(
             set(status["devices"][0]),
             {
-                "id", "hostname", "dns", "ip", "ips", "os", "online", "cur_addr",
-                "relay", "peer_relay", "rx", "tx", "last_handshake", "last_seen",
+                "id", "hostname", "dns", "ip", "ips", "os", "online", "active",
+                "cur_addr", "relay", "peer_relay", "rx", "tx", "last_handshake", "last_seen",
             },
         )
         self.assertEqual(set(status["exit_nodes"][0]), exit_fields)
